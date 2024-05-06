@@ -1,0 +1,28 @@
+{
+    "name": "anil/e-pay",
+    "autoload": {
+        "psr-4": {
+            "Anil\\EPay\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "anil kumar thakur",
+            "email": "anilkumarthakur60@gmail.com"
+        }
+    ],
+    "require": {
+        "illuminate/support": "^11.6"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Anil\\EPay\\EPayProvider"
+            ],
+            "aliases": {
+                "Khalti": "Anil\\EPay\\Facades\\Khalti",
+                "Esewa": "Anil\\EPay\\Facades\\Esewa"
+            }
+        }
+    }
+}
