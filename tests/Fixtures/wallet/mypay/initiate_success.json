@@ -1,0 +1,7 @@
+{
+    "MerchantTransactionId": "MTI-20261014-0001",
+    "RedirectURL": "https://stagingapi1.mypay.com.np/payment/MTI-20261014-0001",
+    "Message": "Success",
+    "ReponseCode": 1,
+    "status": true
+}

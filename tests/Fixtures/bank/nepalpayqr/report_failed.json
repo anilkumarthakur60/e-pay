@@ -1,0 +1,1 @@
+{"timestamp": "2025-01-02T04:15:47.928+0000", "responseCode": "200", "responseStatus": "SUCCESS", "responseMessage": null, "responseBody": [{"sessionSrlNo": "5005", "nQrTxnId": "2501020000059570KMB", "amount": 250.75, "debitStatus": "1000", "creditStatus": "1000", "tranType": "PMT", "merchantBillNo": "ORDER-1", "validationTraceId": "2501020000001900KIY"}]}

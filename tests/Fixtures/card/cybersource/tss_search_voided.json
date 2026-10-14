@@ -1,0 +1,22 @@
+{
+  "count": 2,
+  "totalCount": 2,
+  "_embedded": {
+    "transactionSummaries": [
+      {
+        "id": "7390000000000000000002",
+        "submitTimeUtc": "2026-01-01T12:05:00Z",
+        "applicationInformation": {"reasonCode": "100", "rCode": "1", "rFlag": "SOK", "applications": [{"name": "ics_void", "rCode": "1", "reasonCode": "100"}]},
+        "clientReferenceInformation": {"code": "ORDER-1"},
+        "orderInformation": {"amountDetails": {"totalAmount": "100.00", "currency": "NPR"}}
+      },
+      {
+        "id": "7390000000000000000001",
+        "submitTimeUtc": "2026-01-01T12:00:05Z",
+        "applicationInformation": {"reasonCode": "100", "rCode": "1", "rFlag": "SOK", "applications": [{"name": "ics_auth", "rCode": "1", "reasonCode": "100"}, {"name": "ics_bill", "rCode": "1", "reasonCode": "100"}]},
+        "clientReferenceInformation": {"code": "ORDER-1"},
+        "orderInformation": {"amountDetails": {"totalAmount": "100.00", "currency": "NPR"}}
+      }
+    ]
+  }
+}

@@ -1,28 +1,50 @@
 {
     "name": "anil/e-pay",
-    "autoload": {
-        "psr-4": {
-            "Anil\\EPay\\": "src/"
-        }
-    },
+    "description": "Unified Laravel payment gateway for Nepal: eSewa, Khalti, IME Pay, Prabhu Pay, connectIPS, Fonepay, NPI, Cybersource bank cards, SCT, NPS.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": ["laravel", "nepal", "payment", "esewa", "khalti", "connectips", "fonepay", "cybersource"],
     "authors": [
-        {
-            "name": "anil kumar thakur",
-            "email": "anilkumarthakur60@gmail.com"
-        }
+        { "name": "Anil Kumar Thakur", "email": "anilkumarthakur60@gmail.com" }
     ],
     "require": {
-        "illuminate/support": "^11.6"
+        "php": "^8.2",
+        "ext-openssl": "*",
+        "ext-json": "*",
+        "illuminate/support": "^11.0|^12.0",
+        "illuminate/http": "^11.0|^12.0",
+        "illuminate/database": "^11.0|^12.0",
+        "illuminate/contracts": "^11.0|^12.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.15",
+        "orchestra/testbench": "^9.0|^10.0",
+        "pestphp/pest": "^2.34|^3.0",
+        "pestphp/pest-plugin-laravel": "^2.3|^3.0",
+        "phpstan/phpstan": "^1.11|^2.0"
+    },
+    "autoload": {
+        "psr-4": { "Anil\\EPay\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Anil\\EPay\\Tests\\": "tests/" }
     },
     "extra": {
         "laravel": {
-            "providers": [
-                "Anil\\EPay\\EPayProvider"
-            ],
-            "aliases": {
-                "Khalti": "Anil\\EPay\\Facades\\Khalti",
-                "Esewa": "Anil\\EPay\\Facades\\Esewa"
-            }
+            "providers": [ "Anil\\EPay\\EPayServiceProvider" ],
+            "aliases": { "EPay": "Anil\\EPay\\Facades\\EPay" }
         }
-    }
+    },
+    "scripts": {
+        "test": "vendor/bin/pest",
+        "lint": "vendor/bin/pint",
+        "analyse": "vendor/bin/phpstan analyse"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": { "pestphp/pest-plugin": true }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }

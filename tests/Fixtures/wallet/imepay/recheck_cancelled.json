@@ -1,0 +1,9 @@
+{
+    "ResponseCode": 2,
+    "ResponseDescription": "Cancelled",
+    "TransactionId": null,
+    "Msisdn": "9801234567",
+    "RefId": "ORDER-IME-1",
+    "TranAmount": "110",
+    "TokenId": "TKN-123456"
+}

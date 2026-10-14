@@ -1,0 +1,11 @@
+{
+  "_links": {"self": {"href": "/pts/v2/refunds/7390000000000000000009", "method": "GET"}, "void": {"href": "/pts/v2/refunds/7390000000000000000009/voids", "method": "POST"}},
+  "clientReferenceInformation": {"code": "ORDER-1"},
+  "id": "7390000000000000000009",
+  "orderInformation": {"amountDetails": {"currency": "NPR"}},
+  "processorInformation": {"responseCode": "100"},
+  "reconciliationId": "1234567890",
+  "refundAmountDetails": {"refundAmount": "100.00", "currency": "NPR"},
+  "status": "PENDING",
+  "submitTimeUtc": "2026-01-02T09:00:00Z"
+}

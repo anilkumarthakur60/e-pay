@@ -1,0 +1,8 @@
+{
+    "ResponseCode": "0",
+    "ResponseDescription": "Success",
+    "Msisdn": "9801234567",
+    "TransactionId": "IME-TXN-1",
+    "RefId": "ORDER-IME-1",
+    "TranAmount": "110.00"
+}

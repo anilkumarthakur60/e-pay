@@ -1,0 +1,16 @@
+{
+  "code": "0",
+  "message": "Success",
+  "errors": [],
+  "data": {
+    "GatewayReferenceNo": "NPS-TXN-98765",
+    "Amount": "100.00",
+    "ServiceCharge": "2.50",
+    "TransactionDate": "2026-01-01 12:03:21",
+    "Status": "Success",
+    "Instrument": "Visa Card",
+    "Institution": "NIC Asia Bank",
+    "ProcessId": "PRC-20260101-0001",
+    "MerchantTxnId": "ORDER-1"
+  }
+}

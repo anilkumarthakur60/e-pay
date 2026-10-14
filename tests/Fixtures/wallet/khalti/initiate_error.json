@@ -1,0 +1,6 @@
+{
+    "return_url": [
+        "Enter a valid URL."
+    ],
+    "error_key": "validation_error"
+}

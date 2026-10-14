@@ -1,0 +1,7 @@
+{
+    "product_code": "EPAYTEST",
+    "transaction_uuid": "ORDER-ES-1",
+    "total_amount": 110,
+    "status": "CANCELED",
+    "ref_id": "0001QWE"
+}

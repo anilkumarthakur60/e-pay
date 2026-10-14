@@ -1,0 +1,10 @@
+{
+  "code": "0",
+  "message": "Success",
+  "errors": [],
+  "data": [
+    {"InstrumentCode": "NICAB", "InstrumentName": "NIC Asia Bank", "InstitutionName": "NIC Asia Bank Ltd", "BankType": "EBanking", "LogoUrl": "https://static.nepalpayment.com/logos/nicab.png"},
+    {"InstrumentCode": "ESEWA", "InstrumentName": "eSewa", "InstitutionName": "eSewa Fonepay", "BankType": "Wallet", "LogoUrl": "https://static.nepalpayment.com/logos/esewa.png"},
+    {"InstrumentCode": "VISA", "InstrumentName": "Visa Card", "InstitutionName": "Nabil Bank", "BankType": "Card", "LogoUrl": null}
+  ]
+}

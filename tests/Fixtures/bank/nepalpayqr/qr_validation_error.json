@@ -1,0 +1,1 @@
+{"timestamp": "2025-01-02 10:00:05", "responseCode": "400", "responseDescription": "PARAMETER VALIDATION ERROR", "fieldErrors": [{"field": "pointOfInitialization", "message": "must be 11 or 12"}]}

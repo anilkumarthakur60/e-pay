@@ -1,0 +1,245 @@
+<?php
+
+namespace Anil\EPay\Drivers;
+
+use Anil\EPay\Contracts\PaymentGateway;
+use Anil\EPay\DTO\Money;
+use Anil\EPay\DTO\PaymentResult;
+use Anil\EPay\Enums\Capability;
+use Anil\EPay\Enums\Mode;
+use Anil\EPay\Enums\PaymentStatus;
+use Anil\EPay\Exceptions\AmountMismatchException;
+use Anil\EPay\Exceptions\ConfigurationException;
+use Anil\EPay\Exceptions\GatewayException;
+use Anil\EPay\Support\Endpoints;
+use Anil\EPay\Support\Redactor;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+abstract class AbstractDriver implements PaymentGateway
+{
+    protected Mode $mode;
+
+    protected ?Endpoints $endpoints = null;
+
+    /**
+     * @param  array  $config  the driver block from config/epay.php (already merged with defaults)
+     * @param  array  $global  the full epay config (http, urls, logging ...)
+     */
+    public function __construct(
+        protected readonly array $config,
+        protected readonly array $global = [],
+    ) {
+        $this->mode = Mode::from($config['mode'] ?? $global['mode'] ?? 'sandbox');
+        $this->assertConfigured();
+    }
+
+    // ---------------------------------------------------------------- contract defaults
+
+    public function mode(): Mode
+    {
+        return $this->mode;
+    }
+
+    public function supports(Capability $capability): bool
+    {
+        return in_array($capability, $this->capabilities(), true);
+    }
+
+    /** @return Capability[] */
+    protected function capabilities(): array
+    {
+        return [];
+    }
+
+    public function requiredConfig(): array
+    {
+        return [];
+    }
+
+    public function status(string $reference, array $context = []): PaymentResult
+    {
+        return $this->verify($reference, null, $context);
+    }
+
+    // ---------------------------------------------------------------- endpoints
+
+    /** @return array{sandbox: array<string,string>, live: array<string,string>} */
+    abstract protected function endpointMap(): array;
+
+    protected function endpoint(string $key): string
+    {
+        if (! $this->endpoints) {
+            $map = $this->endpointMap();
+            $this->endpoints = new Endpoints(
+                $this->mode,
+                $map['sandbox'],
+                $map['live'],
+                $this->config['endpoint_override'] ?? [],
+            );
+        }
+
+        return $this->endpoints->get($key);
+    }
+
+    // ---------------------------------------------------------------- config helpers
+
+    protected function assertConfigured(): void
+    {
+        $missing = [];
+        foreach ($this->requiredConfig() as $key) {
+            if (! isset($this->config[$key]) || $this->config[$key] === '') {
+                $missing[] = $key;
+            }
+        }
+        if ($missing) {
+            throw ConfigurationException::missing($this->name()->value, $missing);
+        }
+    }
+
+    protected function cfg(string $key, mixed $default = null): mixed
+    {
+        return $this->config[$key] ?? $default;
+    }
+
+    /**
+     * URL the PROVIDER sends the customer back to on success.
+     * Defaults to the package callback route so the signature/verify step always runs.
+     * (config('epay.urls.success') is where the package redirects AFTER verification — never the provider.)
+     */
+    protected function successUrl(?string $override = null): string
+    {
+        return $override
+            ?? $this->cfg('success_url')
+            ?? $this->cfg('return_url')
+            ?? $this->packageCallbackUrl('callback');
+    }
+
+    /** URL the PROVIDER sends the customer back to on cancel/failure. */
+    protected function failureUrl(?string $override = null): string
+    {
+        return $override
+            ?? $this->cfg('failure_url')
+            ?? $this->cfg('cancel_url')
+            ?? $this->packageCallbackUrl('cancel');
+    }
+
+    protected function packageCallbackUrl(string $type): string
+    {
+        $prefix = trim($this->global['routes']['prefix'] ?? 'epay', '/');
+        $driverKey = $this->config['_name'] ?? $this->name()->value;
+
+        return rtrim((string) (function_exists('url') ? url('/') : ''), '/')."/{$prefix}/{$type}/{$driverKey}";
+    }
+
+    // ---------------------------------------------------------------- http
+
+    protected function http(): PendingRequest
+    {
+        $http = $this->global['http'] ?? [];
+        $req = Http::acceptJson()
+            ->timeout((int) ($http['timeout'] ?? 15))
+            ->connectTimeout((int) ($http['connect_timeout'] ?? 5))
+            ->withOptions(['verify' => true]);
+
+        $retries = (int) ($http['retries'] ?? 2);
+        if ($retries > 0) {
+            // Retry only on connection errors, never on HTTP error responses.
+            $req = $req->retry(
+                $retries,
+                (int) ($http['retry_delay_ms'] ?? 300),
+                fn ($e) => $e instanceof ConnectionException,
+                throw: false,
+            );
+        }
+
+        return $req;
+    }
+
+    /**
+     * Decode a JSON response or throw a GatewayException with provider context.
+     */
+    protected function json(Response $response, string $context = 'request'): array
+    {
+        $data = $response->json();
+        if (! is_array($data)) {
+            $this->log('error', "Non-JSON response during {$context}", ['status' => $response->status(), 'body' => substr($response->body(), 0, 500)]);
+            throw new GatewayException(
+                sprintf('%s: non-JSON response (HTTP %d) during %s.', $this->name()->label(), $response->status(), $context),
+                null,
+                ['body' => $response->body()],
+                $response->status(),
+            );
+        }
+        if ($response->failed()) {
+            $this->log('warning', "HTTP {$response->status()} during {$context}", ['body' => Redactor::redact($data)]);
+        }
+
+        return $data;
+    }
+
+    protected function fail(string $message, ?string $code = null, array $raw = [], ?int $http = null): never
+    {
+        throw new GatewayException($this->name()->label().': '.$message, $code, $raw, $http);
+    }
+
+    // ---------------------------------------------------------------- results
+
+    protected function result(
+        PaymentStatus $status,
+        string $reference,
+        ?string $providerReference = null,
+        ?Money $amount = null,
+        array $raw = [],
+        bool $verified = false,
+        ?string $message = null,
+        ?Money $fee = null,
+        $paidAt = null,
+        array $meta = [],
+    ): PaymentResult {
+        return new PaymentResult(
+            status: $status,
+            provider: $this->name(),
+            reference: $reference,
+            providerReference: $providerReference,
+            amount: $amount,
+            fee: $fee,
+            paidAt: $paidAt,
+            raw: $raw,
+            verified: $verified,
+            message: $message,
+            meta: $meta,
+        );
+    }
+
+    /**
+     * Enforce amount equality after verification. Called by every driver's verify().
+     */
+    protected function assertAmount(?Money $expected, ?Money $actual, string $reference): void
+    {
+        if ($expected === null) {
+            return;
+        }
+        if ($actual === null || ! $expected->equals($actual)) {
+            $this->log('error', 'Amount mismatch', ['reference' => $reference, 'expected' => (string) $expected, 'actual' => $actual ? (string) $actual : null]);
+            throw new AmountMismatchException($expected, $actual, $reference);
+        }
+    }
+
+    // ---------------------------------------------------------------- logging
+
+    protected function log(string $level, string $message, array $context = []): void
+    {
+        $channel = $this->global['logging']['channel'] ?? null;
+        $logger = $channel ? Log::channel($channel) : Log::getFacadeRoot();
+        $logger->log($level, '[epay:'.$this->name()->value."] {$message}", Redactor::redact($context));
+    }
+
+    protected function logBodies(): bool
+    {
+        return (bool) ($this->global['logging']['log_bodies'] ?? false);
+    }
+}

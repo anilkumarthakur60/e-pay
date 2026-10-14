@@ -1,0 +1,38 @@
+<?php
+
+namespace Anil\EPay\Facades;
+
+use Anil\EPay\Contracts\PaymentGateway;
+use Anil\EPay\Drivers\Testing\FakeDriver;
+use Anil\EPay\Enums\Provider;
+use Anil\EPay\EPayManager;
+use Illuminate\Support\Facades\Facade;
+
+/**
+ * @method static PaymentGateway driver(string|Provider|null $name = null)
+ * @method static PaymentGateway for(Provider $provider)
+ * @method static \Anil\EPay\DTO\PaymentRedirect checkout(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null)
+ * @method static \Anil\EPay\DTO\PaymentResult confirm(string $reference, string|Provider|null $driver = null, array $context = [])
+ * @method static \Anil\EPay\Support\TransactionRecorder recorder()
+ * @method static \Anil\EPay\DTO\PaymentRedirect initiate(\Anil\EPay\DTO\PaymentRequest $request)
+ * @method static \Anil\EPay\DTO\PaymentResult handleCallback(array $payload)
+ * @method static \Anil\EPay\DTO\PaymentResult verify(string $reference, ?\Anil\EPay\DTO\Money $expectedAmount = null, array $context = [])
+ * @method static \Anil\EPay\DTO\PaymentResult status(string $reference, array $context = [])
+ * @method static EPayManager register(string $driver, string $class)
+ * @method static EPayManager extend(string $driver, \Closure $creator)
+ * @method static array configured()
+ * @method static array registered()
+ * @method static bool has(string $name)
+ * @method static FakeDriver fake()
+ * @method static void assertInitiated(string $reference, ?\Closure $callback = null)
+ * @method static void assertNothingInitiated()
+ *
+ * @see EPayManager
+ */
+class EPay extends Facade
+{
+    protected static function getFacadeAccessor(): string
+    {
+        return EPayManager::class;
+    }
+}

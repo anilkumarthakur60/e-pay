@@ -1,0 +1,36 @@
+{
+  "searchId": "d1f0a3e2-5c1b-4f8e-9a7b-2c3d4e5f6a7b",
+  "save": false,
+  "name": "epay-verify",
+  "timezone": "UTC",
+  "query": "clientReferenceInformation.code:ORDER-1",
+  "count": 1,
+  "totalCount": 1,
+  "limit": 20,
+  "offset": 0,
+  "sort": "submitTimeUtc:desc",
+  "_embedded": {
+    "transactionSummaries": [
+      {
+        "id": "7390000000000000000001",
+        "submitTimeUtc": "2026-01-01T12:00:05Z",
+        "merchantId": "mid",
+        "status": "TRANSMITTED",
+        "applicationInformation": {
+          "reasonCode": "100",
+          "rCode": "1",
+          "rFlag": "SOK",
+          "applications": [
+            {"name": "ics_auth", "status": "TRANSMITTED", "reasonCode": "100", "rCode": "1", "rFlag": "SOK", "rMessage": "Request was processed successfully.", "reconciliationId": "1234567890"},
+            {"name": "ics_bill", "status": "TRANSMITTED", "reasonCode": "100", "rCode": "1", "rFlag": "SOK", "rMessage": "Request was processed successfully.", "reconciliationId": "1234567890"}
+          ]
+        },
+        "clientReferenceInformation": {"code": "ORDER-1", "applicationName": "Secure Acceptance Hosted Checkout"},
+        "orderInformation": {"amountDetails": {"totalAmount": "100.00", "currency": "NPR"}},
+        "paymentInformation": {"card": {"suffix": "1111", "prefix": "411111", "type": "001"}, "paymentType": {"type": "credit card"}},
+        "processorInformation": {"approvalCode": "831000"},
+        "_links": {"transactionDetail": {"href": "https://apitest.cybersource.com/tss/v2/transactions/7390000000000000000001", "method": "GET"}}
+      }
+    ]
+  }
+}

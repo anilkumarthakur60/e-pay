@@ -1,0 +1,8 @@
+{
+    "MerchantTransactionId": "MTI-20261014-0001",
+    "GatewayTransactionId": "GTI-98765",
+    "Status": 5,
+    "Message": "Incomplete",
+    "ReponseCode": 1,
+    "status": true
+}

@@ -1,0 +1,9 @@
+{
+    "transaction_code": "000AWEO",
+    "status": "COMPLETE",
+    "total_amount": "110.0",
+    "transaction_uuid": "ORDER-ES-1",
+    "product_code": "EPAYTEST",
+    "signed_field_names": "transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names",
+    "signature": "Xso8wpr2Fltm/bEl7sYQSFutUNNGMKRICT0azlaRGUY="
+}

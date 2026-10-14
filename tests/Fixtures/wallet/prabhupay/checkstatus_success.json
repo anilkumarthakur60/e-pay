@@ -1,0 +1,9 @@
+{
+    "status": "00",
+    "message": "Success",
+    "data": {
+        "transactionId": "PP-TXN-1",
+        "amount": "110.00",
+        "status": "Success"
+    }
+}

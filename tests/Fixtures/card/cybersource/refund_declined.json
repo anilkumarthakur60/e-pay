@@ -1,0 +1,7 @@
+{
+  "clientReferenceInformation": {"code": "ORDER-1"},
+  "id": "7390000000000000000010",
+  "errorInformation": {"reason": "PROCESSOR_DECLINED", "message": "Decline - General decline of the card. No other information provided by the issuing bank."},
+  "status": "DECLINED",
+  "submitTimeUtc": "2026-01-02T09:00:00Z"
+}

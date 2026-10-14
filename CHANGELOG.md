@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0 (unreleased)
+
+- Complete rewrite around a single `PaymentGateway` contract with a driver manager.
+- Wallets: eSewa (ePay v2), Khalti (KPG-2), IME Pay, Prabhu Pay, plus CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay via a shared redirect-wallet base.
+- Bank: connectIPS, Fonepay, NCHL NPI, NepalPay QR.
+- Cards: Cybersource Secure Acceptance (NIC Asia, Himalayan, Nabil, Global IME, Siddhartha, NIMB, Laxmi Sunrise, Everest), SCT, Nepal Payment Solution.
+- `EPay::checkout()` / `EPay::confirm()` high-level API with persistence, forward-only state machine and once-per-transition events.
+- Package routes for callback, cancel, webhook and a fake checkout page for local work.
+- Recheck job with back-off, `epay:install`, `epay:check`, `epay:drivers`, `epay:recheck` commands.
+- `EPay::fake()` test helper.
+- Audit against official documentation: eSewa, Khalti, IME Pay, MyPay, connectIPS, Fonepay, NepalPay QR, Cybersource and NPS sandbox corrected to the published contracts.
+- Khalti refund API (`SupportsRefund`).
+- Cybersource: Merchant POST URL webhook (`SupportsWebhook`), refund via REST (`SupportsRefund`), JWT shared-secret auth (`rest_auth=jwt`), `locale` default changed from `en` to `en-us` (changes the signed form).
+- Fonepay Dynamic QR (`SupportsQr`) with separate `qr_username` / `qr_password`.
+- NepalPay QR rewritten to NCHL's published generateQR / confirm-payment webhook / merchanttxnreport contract with its own credential block.
+- NCHL NPI driver kept as an unverified placeholder: the public NPI product is a payout API, not a merchant checkout.

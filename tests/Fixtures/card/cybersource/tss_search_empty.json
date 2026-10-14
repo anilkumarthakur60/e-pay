@@ -1,0 +1,13 @@
+{
+  "searchId": "0e9c1a2b-3d4e-4f50-8a6b-7c8d9e0f1a2b",
+  "save": false,
+  "name": "epay-verify",
+  "timezone": "UTC",
+  "query": "clientReferenceInformation.code:ORDER-404",
+  "count": 0,
+  "totalCount": 0,
+  "limit": 20,
+  "offset": 0,
+  "sort": "submitTimeUtc:desc",
+  "_embedded": {"transactionSummaries": []}
+}
