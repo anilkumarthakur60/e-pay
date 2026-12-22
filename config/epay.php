@@ -38,6 +38,10 @@ return [
     'persistence' => [
         'enabled' => env('EPAY_PERSIST', true),
         'table' => 'epay_transactions',
+        'refunds_table' => 'epay_refunds',
+        // Key type of the models you attach as "payable": int, uuid or ulid.
+        // null follows the app's Schema::defaultMorphKeyType(). Set before migrating.
+        'payable_key_type' => null,
         'connection' => env('EPAY_DB_CONNECTION'),
     ],
 

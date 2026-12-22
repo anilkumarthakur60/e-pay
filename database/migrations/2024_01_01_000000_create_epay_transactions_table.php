@@ -17,30 +17,57 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->string('driver', 32)->index();          // instance name, e.g. "nicasia"
             $table->string('provider', 32)->index();        // implementation, e.g. "cybersource"
-            $table->string('reference', 64)->unique();
+            $table->string('mode', 16)->nullable();         // sandbox | live
+            $table->string('reference', 64)->unique();      // one per payment attempt
             $table->string('provider_reference', 128)->nullable()->index();
             $table->unsignedBigInteger('amount');           // paisa
             $table->unsignedBigInteger('fee')->nullable();
+            $table->unsignedBigInteger('refunded_amount')->default(0); // running total, paisa
             $table->char('currency', 3)->default('NPR');
-            $table->string('status', 32)->index();
-            $table->string('description')->nullable();
+            $table->string('status', 32);
+            $table->text('description')->nullable();
             $table->json('customer')->nullable();
             $table->json('meta')->nullable();
             $table->json('request_payload')->nullable();
             $table->json('callback_payload')->nullable();
             $table->json('verify_payload')->nullable();
-            $table->string('failure_reason')->nullable();
+            $table->text('failure_reason')->nullable();
             $table->unsignedSmallInteger('attempts')->default(0);
-            $table->timestamp('next_recheck_at')->nullable()->index();
+            $table->timestamp('next_recheck_at')->nullable();
+            $table->timestamp('expires_at')->nullable();    // payment link / QR expiry
             $table->timestamp('verified_at')->nullable();
             $table->timestamp('paid_at')->nullable();
-            $table->nullableMorphs('payable');
+            match (config('epay.persistence.payable_key_type')) {
+                'int' => $table->nullableNumericMorphs('payable'),
+                'uuid' => $table->nullableUuidMorphs('payable'),
+                'ulid' => $table->nullableUlidMorphs('payable'),
+                default => $table->nullableMorphs('payable'), // follows Schema::defaultMorphKeyType()
+            };
+            $table->timestamps();
+
+            $table->index(['status', 'next_recheck_at']);
+        });
+
+        Schema::create(config('epay.persistence.refunds_table', 'epay_refunds'), function (Blueprint $table) {
+            $table->ulid('id')->primary();
+            $table->foreignUlid('transaction_id')
+                ->constrained(config('epay.persistence.table', 'epay_transactions'))
+                ->restrictOnDelete();
+            $table->string('provider_reference', 128)->nullable()->index(); // refund id issued by the provider
+            $table->unsignedBigInteger('amount');           // paisa
+            $table->char('currency', 3)->default('NPR');
+            $table->string('status', 32)->default('pending')->index(); // pending | completed | failed
+            $table->text('reason')->nullable();
+            $table->text('failure_reason')->nullable();
+            $table->json('response_payload')->nullable();
+            $table->timestamp('refunded_at')->nullable();
             $table->timestamps();
         });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists(config('epay.persistence.refunds_table', 'epay_refunds'));
         Schema::dropIfExists(config('epay.persistence.table', 'epay_transactions'));
     }
 };
