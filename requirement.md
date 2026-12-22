@@ -1,614 +1,503 @@
-# e-pay — Requirements Specification
+# e-pay — Requirements and Roadmap
 
-Laravel package providing a single, driver-based API for every web payment channel available in Nepal: digital wallets, bank-account payments (connectIPS, NPI, Fonepay), and card payments (Visa / Mastercard / UnionPay via bank gateways, SCT, NPS).
+One Laravel package for accepting payments through every merchant checkout channel in Nepal: wallets, bank accounts, QR and cards.
 
-Package name: `anil/e-pay`  
-Namespace: `Anil\EPay`  
-Target: Laravel 11+ / PHP 8.2+
-
----
-
-## 1. Goals
-
-1. One consistent interface (`initiate → redirect → callback → verify`) for every Nepali payment provider.
-2. Add a new provider by writing one driver class and one config block; no changes to consumer code.
-3. Never trust the redirect/callback alone. Every payment must be confirmed by a server-to-server status call before an order is marked paid.
-4. Secrets live only in `.env`. No credential is ever logged, serialized, or exposed to the browser.
-5. Full sandbox support for every provider so the package can be tested without real money.
-6. Testable: every driver can be faked with `Http::fake()` and has a fake driver for application tests.
-
-## 2. Non-goals
-
-- Storing card data (PAN, CVV). All card flows use provider-hosted pages.
-- Payouts / disbursements to users (may be a future package).
-- Subscriptions / recurring billing (not supported by any Nepali gateway today).
-- Mobile SDK wrappers (Android / iOS). Web-only.
-
----
-
-## 3. Provider Coverage
-
-### 3.1 Wallets (NRB-licensed PSPs)
-
-| # | Provider | Priority | Initiate | Verify | Refund API | Sandbox |
-|---|----------|----------|----------|--------|------------|---------|
-| 1 | eSewa (ePay v2) | P0 | Form POST | Status API | No (manual) | Yes |
-| 2 | Khalti (KPG-2) | P0 | REST + redirect | Lookup API | No (dashboard) | Yes |
-| 3 | IME Pay | P1 | Token + redirect | Confirm + Recheck | No | Yes |
-| 4 | Prabhu Pay | P1 | REST + redirect | CheckStatus | No | Yes |
-| 5 | CellPay | P2 | REST + redirect | Status API | No | Yes |
-| 6 | Namaste Pay | P2 | REST + redirect | Status API | No | On request |
-| 7 | CG Pay | P3 | REST + redirect | Status API | No | On request |
-| 8 | QPay | P3 | REST + redirect | Status API | No | On request |
-| 9 | MyPay | P3 | REST + redirect | Status API | No | On request |
-| 10 | MOCO | P3 | REST + redirect | Status API | No | On request |
-| 11 | Hamro Pay | P3 | REST + redirect | Status API | No | On request |
-| 12 | PayWell | P3 | REST + redirect | Status API | No | On request |
-| 13 | iPay | P3 | REST + redirect | Status API | No | On request |
-
-### 3.2 Bank account / QR
-
-| # | Provider | Priority | Initiate | Verify | Sandbox |
-|---|----------|----------|----------|--------|---------|
-| 14 | connectIPS (NCHL) | P0 | Form POST, RSA-signed token | validatetxn API | UAT |
-| 15 | Fonepay (F1Soft) | P0 | Redirect, HMAC-SHA512 | verificationMerchant API | Dev |
-| 16 | NCHL NPI (National Payments Interface) | P1 | REST, RSA-signed | Transaction status API | UAT |
-| 17 | NepalPay QR (NCHL) | P2 | Dynamic QR via NPI | Webhook + status API | UAT |
-
-### 3.3 Cards
-
-| # | Provider | Priority | Initiate | Verify | Sandbox |
-|---|----------|----------|----------|--------|---------|
-| 18 | Cybersource Secure Acceptance (generic driver) | P0 | Hosted checkout form, HMAC-SHA256 | Signed response + Reporting API | Yes |
-| 19 | NIC Asia Bank | P0 | Cybersource driver | — | Yes |
-| 20 | Himalayan Bank | P1 | Cybersource driver | — | Yes |
-| 21 | Nabil Bank | P1 | Cybersource driver | — | Yes |
-| 22 | Global IME Bank | P2 | Cybersource driver | — | Yes |
-| 23 | Siddhartha Bank | P2 | Cybersource driver | — | Yes |
-| 24 | Nepal Investment Mega Bank | P2 | Cybersource driver | — | Yes |
-| 25 | Laxmi Sunrise Bank | P2 | Cybersource driver | — | Yes |
-| 26 | Everest Bank | P2 | Cybersource driver | — | Yes |
-| 27 | SmartChoice Technologies (SCT) | P1 | Hosted page, HMAC | Status API | Yes |
-| 28 | Nepal Payment Solution (NPS) | P1 | GetProcessId + redirect, HMAC-SHA512 | CheckTransactionStatus | Yes |
-
-Bank gateways 19–26 share the Cybersource driver and differ only in credentials (`access_key`, `profile_id`, `secret_key`) and the acquirer name, so each is a config entry, not a new class.
-
-### 3.4 Utility drivers
-
-| Driver | Purpose |
-|--------|---------|
-| `fake` | In-memory driver for application tests. Always succeeds unless told otherwise. |
-| `log` | Writes the request to the log and returns a dummy redirect. For local UI work. |
-
----
-
-## 4. Architecture
-
-### 4.1 Directory layout
-
-```
-src/
-  EPayServiceProvider.php
-  EPayManager.php                 # extends Illuminate\Support\Manager
-  Facades/EPay.php                # EPay::driver('esewa')->initiate(...)
-  Contracts/
-    PaymentGateway.php            # the one interface every driver implements
-    SupportsRefund.php            # optional
-    SupportsWebhook.php           # optional
-    SupportsQr.php                # optional
-  DTO/
-    PaymentRequest.php
-    PaymentRedirect.php
-    PaymentResult.php
-    RefundRequest.php
-    RefundResult.php
-    Money.php
-  Enums/
-    PaymentStatus.php
-    Provider.php
-    Currency.php
-  Drivers/
-    AbstractDriver.php
-    Wallet/{Esewa,Khalti,ImePay,PrabhuPay,CellPay,NamastePay,CgPay,QPay,MyPay,Moco,HamroPay,PayWell,IPay}Driver.php
-    Bank/{ConnectIps,Fonepay,Npi,NepalPayQr}Driver.php
-    Card/{Cybersource,Sct,Nps}Driver.php
-    Testing/{Fake,Log}Driver.php
-  Signers/
-    HmacSigner.php                # sha256 / sha512, base64 or hex
-    RsaSigner.php                 # SHA256withRSA using PFX/PEM
-    CybersourceSigner.php
-  Http/
-    Controllers/CallbackController.php
-    Controllers/WebhookController.php
-    Middleware/VerifyWebhookSignature.php
-  Events/
-    PaymentInitiated.php
-    PaymentSucceeded.php
-    PaymentFailed.php
-    PaymentCancelled.php
-    PaymentPending.php
-    RefundProcessed.php
-  Models/
-    Transaction.php               # optional, enabled by config
-  Exceptions/
-    EPayException.php
-    InvalidSignatureException.php
-    AmountMismatchException.php
-    GatewayException.php
-    UnsupportedOperationException.php
-    ConfigurationException.php
-  Support/
-    AmountConverter.php           # rupees <-> paisa
-    ReferenceGenerator.php
-config/epay.php
-database/migrations/create_epay_transactions_table.php
-routes/epay.php
-resources/views/redirect.blade.php   # auto-submitting form for form-POST drivers
-tests/
-```
-
-### 4.2 Core contract
-
-```php
-interface PaymentGateway
-{
-    public function name(): Provider;
-
-    /** Build the redirect (URL or auto-submit form) the browser must follow. */
-    public function initiate(PaymentRequest $request): PaymentRedirect;
-
-    /** Parse the provider's return/callback payload. Must NOT be trusted alone. */
-    public function handleCallback(array $payload): PaymentResult;
-
-    /** Server-to-server confirmation. The only source of truth. */
-    public function verify(string $reference, ?Money $expectedAmount = null): PaymentResult;
-
-    /** Query current status without asserting an amount. */
-    public function status(string $reference): PaymentResult;
-
-    public function supports(string $capability): bool;   // 'refund', 'webhook', 'qr', 'partial_refund'
-}
-```
-
-Optional interfaces:
-
-```php
-interface SupportsRefund   { public function refund(RefundRequest $r): RefundResult; }
-interface SupportsWebhook  { public function handleWebhook(Request $r): PaymentResult; public function verifyWebhookSignature(Request $r): bool; }
-interface SupportsQr       { public function generateQr(PaymentRequest $r): QrPayload; }
-```
-
-### 4.3 DTOs
-
-**PaymentRequest**
-
-| Field | Type | Notes |
-|-------|------|-------|
-| amount | Money | Always NPR. Stored in paisa internally. |
-| reference | string | Merchant order id. Unique per attempt. Max 25 chars (lowest provider limit: connectIPS/Fonepay). |
-| description | string | Shown on provider page. |
-| customer | Customer{name,email,phone} | Khalti requires all three. |
-| successUrl | ?string | Overrides config. |
-| failureUrl | ?string | Overrides config. |
-| taxAmount, serviceCharge, deliveryCharge | Money | eSewa requires explicit breakdown. |
-| items | array<LineItem> | Khalti `product_details`, NPS item list. |
-| meta | array | Free-form, passed through where provider supports it. |
-
-**PaymentRedirect**
-
-| Field | Notes |
-|-------|-------|
-| method | `GET` or `POST` |
-| url | Provider endpoint |
-| fields | For POST: hidden inputs. Package ships a Blade view that auto-submits. |
-| reference | Provider-side id if returned at initiate (e.g. Khalti `pidx`, IME Pay token). |
-| expiresAt | If provider returns it. |
-
-**PaymentResult**
-
-| Field | Notes |
-|-------|-------|
-| status | PaymentStatus enum |
-| provider | Provider enum |
-| reference | Merchant reference |
-| providerReference | Provider txn id (eSewa `transaction_code`, Khalti `transaction_id`, Fonepay `UID`, Cybersource `transaction_id`) |
-| amount | Money actually paid |
-| fee | Money, if reported |
-| paidAt | ?Carbon |
-| raw | array, full provider response |
-| verified | bool, true only after `verify()` |
-
-**PaymentStatus enum**
-
-`INITIATED`, `PENDING`, `COMPLETED`, `FAILED`, `CANCELLED`, `EXPIRED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `AMBIGUOUS`, `NOT_FOUND`
-
-Every driver maps its native statuses to this enum. Mapping tables are in §6.
-
-### 4.4 Manager and facade
-
-```php
-EPay::driver('khalti')->initiate($request);      // explicit
-EPay::initiate($request);                        // default driver from config
-EPay::for(Provider::ConnectIps)->verify($ref);   // enum form
-EPay::extend('custom', fn($app, $config) => new CustomDriver($config));
-```
-
-Named instances allow several accounts of the same driver (e.g. two Cybersource banks):
-
-```php
-EPay::driver('nicasia')   // config: drivers.nicasia.driver = 'cybersource'
-EPay::driver('hbl')       // config: drivers.hbl.driver = 'cybersource'
-```
-
----
-
-## 5. Configuration
-
-`config/epay.php`
-
-```php
-return [
-    'default' => env('EPAY_DEFAULT', 'esewa'),
-    'mode'    => env('EPAY_MODE', 'sandbox'),            // sandbox | live  (global)
-    'currency'=> 'NPR',
-
-    'routes' => [
-        'enabled'    => true,
-        'prefix'     => 'epay',
-        'middleware' => ['web'],
-    ],
-
-    'urls' => [
-        'success' => env('EPAY_SUCCESS_URL'),             // global fallbacks
-        'failure' => env('EPAY_FAILURE_URL'),
-    ],
-
-    'persistence' => [
-        'enabled' => true,                                 // writes epay_transactions
-        'table'   => 'epay_transactions',
-    ],
-
-    'logging' => [
-        'channel'   => env('EPAY_LOG_CHANNEL', 'stack'),
-        'log_bodies'=> env('EPAY_LOG_BODIES', false),      // never logs secrets regardless
-    ],
-
-    'http' => [
-        'timeout'        => 15,
-        'connect_timeout'=> 5,
-        'retries'        => 2,
-        'retry_delay_ms' => 300,
-    ],
-
-    'drivers' => [
-        'esewa' => [
-            'driver'       => 'esewa',
-            'mode'         => env('ESEWA_MODE', env('EPAY_MODE')),
-            'product_code' => env('ESEWA_PRODUCT_CODE', 'EPAYTEST'),
-            'secret_key'   => env('ESEWA_SECRET_KEY', '8gBm/:&EnhH.1/q'),
-            'success_url'  => env('ESEWA_SUCCESS_URL'),
-            'failure_url'  => env('ESEWA_FAILURE_URL'),
-        ],
-        'khalti' => [
-            'driver'      => 'khalti',
-            'mode'        => env('KHALTI_MODE', env('EPAY_MODE')),
-            'secret_key'  => env('KHALTI_SECRET_KEY'),
-            'public_key'  => env('KHALTI_PUBLIC_KEY'),
-            'return_url'  => env('KHALTI_RETURN_URL'),
-            'website_url' => env('KHALTI_WEBSITE_URL'),
-        ],
-        'imepay' => [
-            'driver'        => 'imepay',
-            'mode'          => env('IMEPAY_MODE', env('EPAY_MODE')),
-            'merchant_code' => env('IMEPAY_MERCHANT_CODE'),
-            'module'        => env('IMEPAY_MODULE'),
-            'username'      => env('IMEPAY_USERNAME'),
-            'password'      => env('IMEPAY_PASSWORD'),
-            'response_url'  => env('IMEPAY_RESPONSE_URL'),
-            'cancel_url'    => env('IMEPAY_CANCEL_URL'),
-        ],
-        'prabhupay' => [
-            'driver'      => 'prabhupay',
-            'mode'        => env('PRABHUPAY_MODE', env('EPAY_MODE')),
-            'merchant_id' => env('PRABHUPAY_MERCHANT_ID'),
-            'password'    => env('PRABHUPAY_PASSWORD'),
-            'return_url'  => env('PRABHUPAY_RETURN_URL'),
-            'cancel_url'  => env('PRABHUPAY_CANCEL_URL'),
-        ],
-        'cellpay'    => [ 'driver' => 'cellpay',    'merchant_id' => env('CELLPAY_MERCHANT_ID'),    'secret_key' => env('CELLPAY_SECRET') ],
-        'namastepay' => [ 'driver' => 'namastepay', 'merchant_id' => env('NAMASTEPAY_MERCHANT_ID'), 'secret_key' => env('NAMASTEPAY_SECRET') ],
-        'cgpay'      => [ 'driver' => 'cgpay',      'merchant_id' => env('CGPAY_MERCHANT_ID'),      'secret_key' => env('CGPAY_SECRET') ],
-        'qpay'       => [ 'driver' => 'qpay',       'merchant_id' => env('QPAY_MERCHANT_ID'),       'secret_key' => env('QPAY_SECRET') ],
-        'mypay'      => [ 'driver' => 'mypay',      'merchant_id' => env('MYPAY_MERCHANT_ID'),      'secret_key' => env('MYPAY_SECRET') ],
-        'moco'       => [ 'driver' => 'moco',       'merchant_id' => env('MOCO_MERCHANT_ID'),       'secret_key' => env('MOCO_SECRET') ],
-        'hamropay'   => [ 'driver' => 'hamropay',   'merchant_id' => env('HAMROPAY_MERCHANT_ID'),   'secret_key' => env('HAMROPAY_SECRET') ],
-        'paywell'    => [ 'driver' => 'paywell',    'merchant_id' => env('PAYWELL_MERCHANT_ID'),    'secret_key' => env('PAYWELL_SECRET') ],
-        'ipay'       => [ 'driver' => 'ipay',       'merchant_id' => env('IPAY_MERCHANT_ID'),       'secret_key' => env('IPAY_SECRET') ],
-
-        'connectips' => [
-            'driver'       => 'connectips',
-            'mode'         => env('CONNECTIPS_MODE', env('EPAY_MODE')),
-            'merchant_id'  => env('CONNECTIPS_MERCHANT_ID'),
-            'app_id'       => env('CONNECTIPS_APP_ID'),
-            'app_name'     => env('CONNECTIPS_APP_NAME'),
-            'app_password' => env('CONNECTIPS_APP_PASSWORD'),
-            'pfx_path'     => env('CONNECTIPS_PFX_PATH'),       // storage path to CREDITOR.pfx
-            'pfx_password' => env('CONNECTIPS_PFX_PASSWORD'),
-            'return_url'   => env('CONNECTIPS_RETURN_URL'),
-        ],
-        'fonepay' => [
-            'driver'        => 'fonepay',
-            'mode'          => env('FONEPAY_MODE', env('EPAY_MODE')),
-            'merchant_code' => env('FONEPAY_PID'),
-            'secret_key'    => env('FONEPAY_SECRET'),
-            'return_url'    => env('FONEPAY_RETURN_URL'),
-        ],
-        'npi' => [
-            'driver'       => 'npi',
-            'mode'         => env('NPI_MODE', env('EPAY_MODE')),
-            'merchant_id'  => env('NPI_MERCHANT_ID'),
-            'app_id'       => env('NPI_APP_ID'),
-            'app_password' => env('NPI_APP_PASSWORD'),
-            'pfx_path'     => env('NPI_PFX_PATH'),
-            'pfx_password' => env('NPI_PFX_PASSWORD'),
-        ],
-        'nepalpayqr' => [ 'driver' => 'nepalpayqr', 'uses' => 'npi' ],
-
-        'cybersource' => [                                  // template, not used directly
-            'driver'     => 'cybersource',
-            'mode'       => env('CYBERSOURCE_MODE', env('EPAY_MODE')),
-            'access_key' => env('CYBERSOURCE_ACCESS_KEY'),
-            'profile_id' => env('CYBERSOURCE_PROFILE_ID'),
-            'secret_key' => env('CYBERSOURCE_SECRET_KEY'),
-            'locale'     => 'en',
-            'acquirer'   => null,
-        ],
-        'nicasia'  => [ 'driver' => 'cybersource', 'acquirer' => 'NIC Asia',      'access_key' => env('NICASIA_ACCESS_KEY'),  'profile_id' => env('NICASIA_PROFILE_ID'),  'secret_key' => env('NICASIA_SECRET_KEY') ],
-        'hbl'      => [ 'driver' => 'cybersource', 'acquirer' => 'Himalayan',     'access_key' => env('HBL_ACCESS_KEY'),      'profile_id' => env('HBL_PROFILE_ID'),      'secret_key' => env('HBL_SECRET_KEY') ],
-        'nabil'    => [ 'driver' => 'cybersource', 'acquirer' => 'Nabil',         'access_key' => env('NABIL_ACCESS_KEY'),    'profile_id' => env('NABIL_PROFILE_ID'),    'secret_key' => env('NABIL_SECRET_KEY') ],
-        'gibl'     => [ 'driver' => 'cybersource', 'acquirer' => 'Global IME',    'access_key' => env('GIBL_ACCESS_KEY'),     'profile_id' => env('GIBL_PROFILE_ID'),     'secret_key' => env('GIBL_SECRET_KEY') ],
-        'sbl'      => [ 'driver' => 'cybersource', 'acquirer' => 'Siddhartha',    'access_key' => env('SBL_ACCESS_KEY'),      'profile_id' => env('SBL_PROFILE_ID'),      'secret_key' => env('SBL_SECRET_KEY') ],
-        'nimb'     => [ 'driver' => 'cybersource', 'acquirer' => 'NIMB',          'access_key' => env('NIMB_ACCESS_KEY'),     'profile_id' => env('NIMB_PROFILE_ID'),     'secret_key' => env('NIMB_SECRET_KEY') ],
-        'laxmi'    => [ 'driver' => 'cybersource', 'acquirer' => 'Laxmi Sunrise', 'access_key' => env('LAXMI_ACCESS_KEY'),    'profile_id' => env('LAXMI_PROFILE_ID'),    'secret_key' => env('LAXMI_SECRET_KEY') ],
-        'ebl'      => [ 'driver' => 'cybersource', 'acquirer' => 'Everest',       'access_key' => env('EBL_ACCESS_KEY'),      'profile_id' => env('EBL_PROFILE_ID'),      'secret_key' => env('EBL_SECRET_KEY') ],
-
-        'sct' => [
-            'driver'      => 'sct',
-            'mode'        => env('SCT_MODE', env('EPAY_MODE')),
-            'merchant_id' => env('SCT_MERCHANT_ID'),
-            'secret_key'  => env('SCT_SECRET_KEY'),
-            'return_url'  => env('SCT_RETURN_URL'),
-        ],
-        'nps' => [
-            'driver'        => 'nps',
-            'mode'          => env('NPS_MODE', env('EPAY_MODE')),
-            'merchant_id'   => env('NPS_MERCHANT_ID'),
-            'merchant_name' => env('NPS_MERCHANT_NAME'),
-            'api_username'  => env('NPS_API_USERNAME'),
-            'api_password'  => env('NPS_API_PASSWORD'),
-            'secret_key'    => env('NPS_SECRET_KEY'),
-            'return_url'    => env('NPS_RETURN_URL'),
-        ],
-
-        'fake' => [ 'driver' => 'fake' ],
-        'log'  => [ 'driver' => 'log' ],
-    ],
-];
-```
-
-Rules:
-
-- Every driver has its own `mode` that falls back to the global `EPAY_MODE`.
-- Endpoint URLs for sandbox and live are hard-coded in each driver class, keyed on `mode`. They are not in config (prevents accidental misuse of a live endpoint with a sandbox key). A driver may expose `endpoint_override` for QA environments.
-- `php artisan epay:check` validates that every configured driver has all required keys and that PFX files are readable.
-
----
-
-## 6. Driver Specifications
-
-Each spec lists: endpoints, request contract, callback contract, verification contract, signature, status mapping, and edge cases. Endpoints marked ⚠ must be reconfirmed against the provider's current developer docs before release.
-
-### 6.1 eSewa — ePay v2
-
-| | Sandbox | Live |
-|---|---|---|
-| Form POST | `https://rc-epay.esewa.com.np/api/epay/main/v2/form` | `https://epay.esewa.com.np/api/epay/main/v2/form` |
-| Status check | `https://rc.esewa.com.np/api/epay/transaction/status/` | `https://epay.esewa.com.np/api/epay/transaction/status/` |
-| Test product code | `EPAYTEST` | from merchant panel |
-| Test secret | `8gBm/:&EnhH.1/q` | from merchant panel |
-| Test login | id `9806800001`..`9806800005`, password `Nepal@123`, MPIN `1122`, OTP `123456` | — |
-
-**Initiate (POST form fields)**
-
-`amount`, `tax_amount`, `total_amount`, `transaction_uuid`, `product_code`, `product_service_charge`, `product_delivery_charge`, `success_url`, `failure_url`, `signed_field_names`, `signature`
-
-- `total_amount` must equal `amount + tax_amount + product_service_charge + product_delivery_charge`. Driver computes and asserts this.
-- `transaction_uuid`: alphanumeric plus `-`, unique per attempt. Driver uses `PaymentRequest.reference`.
-- `signed_field_names` = `total_amount,transaction_uuid,product_code`.
-- `signature` = base64( HMAC-SHA256( `"total_amount={t},transaction_uuid={u},product_code={p}"`, secret ) ).
-- Amounts in rupees with up to 2 decimals (not paisa).
-
-**Callback**
-
-`success_url?data=<base64 JSON>` containing `transaction_code`, `status`, `total_amount`, `transaction_uuid`, `product_code`, `signed_field_names`, `signature`.
-
-- Driver decodes, re-computes signature over `signed_field_names` in the order given, and throws `InvalidSignatureException` on mismatch.
-- `failure_url` receives no payload. Driver returns `CANCELLED`.
-
-**Verify**
-
-`GET status?product_code=&total_amount=&transaction_uuid=` → `{product_code, transaction_uuid, total_amount, status, ref_id}`
-
-**Status mapping**
-
-| eSewa | PaymentStatus |
+| | |
 |---|---|
-| COMPLETE | COMPLETED |
-| PENDING | PENDING |
-| FULL_REFUND | REFUNDED |
-| PARTIAL_REFUND | PARTIALLY_REFUNDED |
-| AMBIGUOUS | AMBIGUOUS |
-| NOT_FOUND | NOT_FOUND |
-| CANCELED | CANCELLED |
+| Package | `anil/e-pay` |
+| Namespace | `Anil\EPay` |
+| Status | 1.0.0, unreleased |
+| Supports | Laravel 12 and later, PHP 8.2+ (Laravel 13 needs PHP 8.3+) |
+| Last reviewed | 2026-12-22 |
 
-**Edge cases**: `total_amount` comparison must be numeric with 2-decimal tolerance (eSewa returns `100.0` for `100`). AMBIGUOUS requires retry of status after a delay; package schedules a `RecheckPayment` job.
+This is the single source for scope, requirements and remaining work. Provider contracts live in `docs/providers/`, and how each was checked is in `docs/verification-status.md`.
 
-### 6.2 Khalti — ePayment KPG-2
+**Contents:** [1 Scope](#1-scope) · [2 Rules that must always hold](#2-rules-that-must-always-hold) · [3 Provider coverage](#3-provider-coverage) · [4 Phase overview](#4-phase-overview) · [5 Phased checklist](#5-phased-checklist) · [6 Provider requirements](#6-provider-requirements) · [7 Release gates](#7-release-gates) · [8 Open decisions](#8-open-decisions)
 
-| | Sandbox | Live |
+### How to read the checklist
+
+- `[x]` is in the code today. `[ ]` is not finished; "Partial" says what exists.
+- **P0** blocks 1.0. **P1** is planned for 1.0. **P2** can follow later.
+- **Bug** is wrong behaviour now, **Feature** is new, **Improve** makes existing work better.
+- "Reproduced" means the bug was triggered in a test run against this code on 2026-12-22. Other bugs were found by reading the code.
+- IDs such as `1.2.3` are stable. Use them in commits and issues, and add new items at the end of a sub-phase.
+
+---
+
+## 1. Scope
+
+### Goals
+
+1. One flow for every provider: `initiate → redirect → callback → verify`.
+2. Changing provider is a one-line change for the application.
+3. Only a server-side check, or a signed provider message, can mark a payment paid.
+4. A payment is still reconciled when the customer closes the browser.
+5. A new provider needs one driver class and one config block.
+6. Applications can test every payment outcome without a real provider.
+
+### Out of scope
+
+- Storing card numbers or CVV. Card entry always happens on a provider-hosted page.
+- Payouts and transfers, including NCHL NPI. These belong in a separate package.
+- Mobile SDK wrappers.
+- Acting as a wallet, holding balances or settling funds.
+- Recurring billing, until a provider in Nepal documents support for it.
+
+---
+
+## 2. Rules that must always hold
+
+Every change is reviewed against these. Items in the last column are where the code breaks the rule today.
+
+| # | Rule | Open items |
 |---|---|---|
-| Base | `https://dev.khalti.com/api/v2/` | `https://khalti.com/api/v2/` |
-| Initiate | `epayment/initiate/` | same |
-| Lookup | `epayment/lookup/` | same |
-| Test login | any 98xxxxxxxx registered on dev, MPIN `1111`, OTP `987654` | — |
+| R1 | A paid transaction never returns to an unpaid state | 1.1.1 |
+| R2 | An unauthenticated request can never decide a final status | 1.2.1, 1.2.2 |
+| R3 | Only the driver that started a payment can finish it | 1.2.3 |
+| R4 | The paid amount and currency match the stored transaction | 1.4.1, 1.4.2 |
+| R5 | A confirmed payment is never silently ignored | 1.3.1, 1.5.3 |
+| R6 | Each outcome fires its event once, even with simultaneous requests | 1.3.2 |
+| R7 | Secrets never reach logs, exceptions or stored payloads | 1.7.1 |
+| R8 | Money is an integer in paisa; decimals exist only at the provider boundary | 1.4.3 |
+| R9 | Test drivers and sandbox credentials cannot complete a live payment | 1.2.3, 1.2.4 |
 
-**Initiate** `POST`, header `Authorization: Key {secret_key}`
+---
 
-Body: `return_url`, `website_url`, `amount` (**paisa**, integer, min 1000), `purchase_order_id`, `purchase_order_name`, `customer_info{name,email,phone}`, optional `amount_breakdown[]`, `product_details[]`, `merchant_*` custom fields.
+## 3. Provider coverage
 
-Response: `{pidx, payment_url, expires_at, expires_in}` → `PaymentRedirect(GET, payment_url, reference=pidx)`.
+The baseline is Nepal Rastra Bank's [list of licensed operators and service providers](https://www.nrb.org.np/psd/licensed-list-of-payment-system-operator-pso-and-payment-service-provider-psp-9/) as of 2083/03/32 (mid-July 2026): 8 operators and 19 wallets. A licence does not mean the company offers a public web checkout, so each gap starts with that question.
 
-**Callback** `GET return_url?pidx&transaction_id&tidx&amount&total_amount&mobile&status&purchase_order_id&purchase_order_name`
+**Contract status:** *Confirmed* means checked against official documentation, an official plugin or the sandbox. *Community* means several independent kits agree. *Unconfirmed* means endpoints and fields are assumptions and must not be used live.
 
-No signature. Driver treats it purely as a hint and always calls lookup.
+### 3.1 Wallets
 
-**Verify** `POST epayment/lookup/ {pidx}` → `{pidx, total_amount, status, transaction_id, fee, refunded}`
+| Wallet | On NRB list | Driver | Contract | Work |
+|---|---|---|---|---|
+| eSewa | Yes | `esewa` | Confirmed | 3.1 |
+| Khalti | Yes (IME Khalti Ltd.) | `khalti` | Confirmed | 3.1 |
+| IME Pay | Merged into IME Khalti | `imepay` | Confirmed from official plugins | 3.1.4 |
+| MyPay | Yes | `mypay` | Confirmed | 3.1 |
+| CellPay | Yes | `cellpay` | Unconfirmed | 3.3 |
+| CG Pay | Yes | `cgpay` | Unconfirmed | 3.3 |
+| QPay | Yes | `qpay` | Unconfirmed | 3.3 |
+| MOCO | Yes | `moco` | Unconfirmed | 3.3 |
+| Hamro Pay | Yes | `hamropay` | Unconfirmed | 3.3 |
+| iPay | Yes | `ipay` | Unconfirmed | 3.3 |
+| Namaste Pay | Yes | `namastepay` | Unconfirmed | 3.3 |
+| Prabhu Pay | **Not listed** | `prabhupay` | Unconfirmed | 3.3.8 |
+| PayWell | **Not listed** | `paywell` | Unconfirmed | 3.3.9 |
+| Moru, Nimbuzz Pay, Dpaisa, YOApp, Yatra Card, DigiPay, iCash, N-Cash, City Pay | Yes | **None** | — | 3.4 |
 
-**Status mapping**
+### 3.2 Banks, QR and operators
 
-| Khalti | PaymentStatus |
-|---|---|
-| Completed | COMPLETED |
-| Pending | PENDING |
-| Initiated | INITIATED |
-| Refunded | REFUNDED |
-| Expired | EXPIRED |
-| User canceled | CANCELLED |
+| Channel | Operator | Driver | Contract | Work |
+|---|---|---|---|---|
+| connectIPS | Nepal Clearing House (NCHL) | `connectips` | Confirmed | 3.1 |
+| NepalPay QR | NCHL | `nepalpayqr` | Confirmed; hosts and one auth detail open | 3.1 |
+| NPI | NCHL | `npi` | Not a merchant checkout product | 3.3.11 |
+| Fonepay redirect and dynamic QR | Fonepay Payment Service | `fonepay` | Community | 3.1 |
+| NPS (OnePG) | Nepal Payment Solution | `nps` | Sandbox confirmed; live host and fields open | 3.1 |
+| SCT | SmartChoice Technologies | `sct` | Unconfirmed | 3.3.10 |
+| Gateway Payment Service | Gate Way Payment Service | **None** | — | 3.4.10 |
 
-**Edge cases**: amount comparison in paisa. Lookup `Pending` means bank-side processing; schedule recheck. `pidx` must be stored at initiate so verification can run even if the user never returns.
+Visa, Mastercard and UnionPay are also licensed operators. They are reached through the bank gateways below, not directly.
 
-### 6.3 IME Pay — Web Checkout
+### 3.3 Card gateways
 
-| | Staging | Live |
-|---|---|---|
-| Base | `https://stg.imepay.com.np:7979/api/Web/` ⚠ | `https://payment.imepay.com.np:7979/api/Web/` ⚠ |
-| Checkout page | `https://stg.imepay.com.np:7979/WebCheckout/Checkout` | `https://payment.imepay.com.np:7979/WebCheckout/Checkout` |
+| Bank | Instance | Finding | Work |
+|---|---|---|---|
+| NIC Asia, Global IME, Laxmi Sunrise | `nicasia` `gibl` `laxmi` | Cybersource Secure Acceptance, confirmed | 3.2 |
+| Nepal Investment Mega | `nimb` | Cybersource assumed from integrator claims | 3.2.4 |
+| Himalayan, Nabil | `hbl` `nabil` | Appear to run their own gateways | 3.2.5, 3.2.6 |
+| Siddhartha | `sbl` | Appears to have moved to the NCHL gateway | 3.2.7 |
+| Everest | `ebl` | No e-commerce gateway found | 3.2.8 |
+| NMB | None | [Launched a card gateway with NCHL](https://www.sharesansar.com/index.php/newsdetail/nmb-bank-launches-secure-online-payment-gateway-to-boost-e-commerce-in-nepal-2025-12-01) | 3.2.7 |
 
-Headers on all API calls: `Authorization: Basic base64(username:password)`, `Module: {module}`.
+---
 
-1. **GetToken** `POST GetToken {MerchantCode, Amount, RefId}` → `{ResponseCode, ResponseDescription, TokenId}`.
-2. **Redirect** `POST Checkout` with field `data` = base64(`TokenId|MerchantCode|RefId|TranAmount|Method|RespUrl|CancelUrl`), `Method` = `GET` or `POST`.
-3. **Callback** to `RespUrl` with `data` = base64(`ResponseCode|ResponseDescription|Msisdn|TransactionId|RefId|TranAmount|TokenId`).
-4. **Confirm** `POST Confirm {TokenId, RefId, TransactionId, Msisdn}` — required within the session or IME Pay reverses the payment.
-5. **Recheck** `POST Recheck {MerchantCode, RefId, TokenId}` → used by `verify()`.
+## 4. Phase overview
 
-**Status mapping**: `0` → COMPLETED, `1` → FAILED, `2` → CANCELLED, `3` → FAILED (invalid), anything else → AMBIGUOUS.
+| Phase | Outcome | Depends on | Release |
+|---|---|---|---|
+| [0 Foundation](#phase-0--foundation-done) | Drivers, manager, storage and commands exist | — | Done |
+| [1 Payment safety](#phase-1--payment-safety) | No request, race or retry can lose or fake a payment | 0 | 1.0 |
+| [2 Data, refunds and QR](#phase-2--data-refunds-and-qr) | Every payment, refund and QR is recorded | 1 | 1.0 |
+| [3 Provider coverage](#phase-3--provider-coverage) | Each driver is certified, or clearly marked as not | 1; refund work needs 2 | 3.1 and 3.2.1 in 1.0; the rest as provider kits arrive |
+| [4 Extensibility and developer experience](#phase-4--extensibility-and-developer-experience) | New providers plug in without editing the package | 1 | 4.1 in 1.0 |
+| [5 Quality and compatibility](#phase-5--quality-and-compatibility) | Every change is tested on supported versions | Starts alongside 1 | 1.0 |
+| [6 Documentation and release](#phase-6--documentation-and-release) | 1.0 is on Packagist | 1, 2, 5 | 1.0 |
+| [7 Operations](#phase-7--operations-after-10) | Reconciliation, reporting and interface components | 6 | 1.x |
 
-**Edge cases**: `Confirm` must be called inside `handleCallback()` before returning, otherwise money is auto-reversed. Amounts in rupees.
+**Two outside constraints**
+
+- Cybersource documentation marks [HTTP Signature authentication as deprecating in March 2027](https://docs.cas.visaacceptance.com/docs/cybs/en-us/platform/developer/all/rest/rest-getting-started/restgs-http-message-intro.md), and [another copy says September 2026](https://partners.cas.visaacceptance.com/docs/cybs/en-us/platform/developer/all/rest/rest-getting-started/restgs-http-message-intro.md). See 3.2.1.
+- Unconfirmed drivers need merchant kits from the providers. Request those early, because the wait is outside your control.
+
+---
+
+## 5. Phased checklist
+
+### Phase 0 — Foundation (done)
+
+#### 0.1 Core
+
+- [x] 0.1.1 `PaymentGateway` contract, with optional contracts for refund, webhook, QR and instruments
+- [x] 0.1.2 Manager, facade, named instances and `extend()`
+- [x] 0.1.3 DTOs, status and capability enums, exceptions
+- [x] 0.1.4 Sandbox and live endpoints fixed per driver, with `endpoint_override`
+- [x] 0.1.5 HMAC, RSA and Cybersource signing
+
+#### 0.2 Payment flow
+
+- [x] 0.2.1 `checkout()` and `confirm()`
+- [x] 0.2.2 Callback, cancel, webhook and fake checkout routes, with rate limiting
+- [x] 0.2.3 Stored transactions, forward-only statuses and payment events
+- [x] 0.2.4 Recheck job and command
+
+#### 0.3 Drivers and tools
+
+- [x] 0.3.1 20 provider implementations, plus `fake` and `log`
+- [x] 0.3.2 Refund calls for Khalti and Cybersource
+- [x] 0.3.3 QR generation for Fonepay and NepalPay QR
+- [x] 0.3.4 Webhooks for Cybersource, NepalPay QR and NPI
+- [x] 0.3.5 `epay:install`, `epay:check`, `epay:drivers`, `epay:recheck`
+- [x] 0.3.6 `EPay::fake()` and assertions
+- [x] 0.3.7 495 passing tests; PHPStan level 5 clean
+
+---
+
+### Phase 1 — Payment safety
+
+**Goal:** no request, race or retry can lose a payment or fake one. Do this phase first. Each fix starts with a failing test.
+
+#### 1.1 References and attempts
+
+- [ ] 1.1.1 **P0 Bug** — Starting a payment with an existing reference resets a paid transaction to `initiated` and replaces its provider reference. *Reproduced.* Reject a reused reference with a clear exception; never overwrite.
+- [ ] 1.1.2 **P0 Improve** — Save the transaction before calling the provider, then add the provider reference. Today a database failure after the call leaves a live payment link with no record.
+- [ ] 1.1.3 **P0 Feature** — Support several attempts per order: one row and one new reference per attempt, linked through `payable`.
+- [ ] 1.1.4 **P1 Feature** — Handle two successful attempts for one order: keep both and fire a duplicate-payment event so the application can refund one.
+- [ ] 1.1.5 **P1 Improve** — Generate and validate references against the chosen driver's limits before any request (connectIPS 20, Fonepay 25, MyPay at least 6, eSewa no underscore).
+- [ ] 1.1.6 **P1 Bug** — Store `payable_type` with `getMorphClass()` so applications using a morph map can load the relation.
+
+#### 1.2 Callbacks
+
+- [ ] 1.2.1 **P0 Bug** — Anyone who knows a reference can open the cancel URL and permanently cancel a payment, even if it is then paid. *Reproduced.* Verify with the provider first; if it cannot confirm, leave the payment pending.
+- [ ] 1.2.2 **P0 Bug** — A forged callback with a bad signature permanently fails a real payment. *Reproduced.* Reject and log it without changing the transaction.
+- [ ] 1.2.3 **P0 Bug** — A callback for one driver can complete a transaction started with another. *Reproduced:* a Khalti transaction was completed through the `fake` callback. Require the route, webhook and `confirm()` driver to match the stored driver and mode.
+- [ ] 1.2.4 **P0 Bug** — The fake driver's callback route still works in production; only its checkout page is blocked. *Reproduced.* Refuse the `fake` and `log` drivers in production unless explicitly allowed.
+- [ ] 1.2.5 **P0 Bug** — A callback with an unknown reference creates a transaction with amount 0. *Reproduced.* Log it and create nothing.
+- [ ] 1.2.6 **P1 Improve** — If verification fails because the provider is down, keep the payment pending and queue a recheck. Today the error is reported and nothing is scheduled.
+
+#### 1.3 Statuses and simultaneous requests
+
+- [ ] 1.3.1 **P0 Bug** — `cancelled`, `failed` and `expired` can never become `completed`, so a late confirmed payment is ignored. Allow that move only for a verified result with a matching amount.
+- [ ] 1.3.2 **P0 Bug** — Results are saved without a lock, so a callback, webhook and recheck arriving together can each fire `PaymentSucceeded`. Lock the row, re-read it, and fire events after commit.
+- [ ] 1.3.3 **P1 Improve** — `confirm()` on a completed transaction returns the stored result without another provider call, with an option to force a refresh.
+- [ ] 1.3.4 **P1 Feature** — Keep a history of status changes with source (callback, webhook, recheck, manual) and time.
+- [ ] 1.3.5 **P1 Bug** — The recheck job defines a unique ID but does not implement `ShouldBeUnique`, so duplicate jobs can run.
+
+#### 1.4 Amounts
+
+- [ ] 1.4.1 **P0 Bug** — A verified result is saved without comparing its amount. *Reproduced:* a Rs 100 transaction was completed by a verified Rs 1 result. Signed webhooks follow this path. Check amount and currency in the recorder, for every source.
+- [ ] 1.4.2 **P0 Improve** — MyPay status and Fonepay QR status return no amount. Mark such results as "amount not confirmed by provider" and document the risk.
+- [ ] 1.4.3 **P1 Improve** — Convert rupee strings to paisa without floats, and reject more than two decimals instead of rounding.
+- [ ] 1.4.4 **P1 Feature** — Validate each provider's minimum, maximum and supported currencies before redirecting.
+
+#### 1.5 Rechecks
+
+- [ ] 1.5.1 **P0 Bug** — Automatic rechecks stop after the first pending result, although the README promises six. *Reproduced.* Queue the next one after every unresolved result.
+- [ ] 1.5.2 **P0 Improve** — Schedule a recheck when a payment starts. Today a payment whose customer never returns is found only if the application schedules `epay:recheck`.
+- [ ] 1.5.3 **P0 Bug** — `not_found` ends rechecking, although a provider may return it before the customer has paid. Keep checking until the payment expires.
+- [ ] 1.5.4 **P1 Improve** — Running out of rechecks is recorded as a *verified* expiry. Record it as unresolved, and report it for manual review.
+- [ ] 1.5.5 **P1 Improve** — Set recheck timing per driver, using `expires_at` where the provider returns one.
+
+#### 1.6 Webhooks
+
+- [ ] 1.6.1 **P0 Bug** — An allowlisted IP address bypasses a *failed* signature check, even for providers that sign. Use the allowlist only for drivers without signatures.
+- [ ] 1.6.2 **P1 Bug** — Webhooks share the limit of 60 requests a minute per IP. A provider sending from one address could be blocked. Give webhooks a separate, higher limit.
+- [ ] 1.6.3 **P1 Feature** — Store each webhook once with its raw body and outcome, acknowledge repeats, and allow replay.
+- [ ] 1.6.4 **P1 Improve** — Process webhooks on a queue where the provider does not need the result in the response.
+- [ ] 1.6.5 **P2 Improve** — Support IPv6 ranges in the allowlist.
+
+#### 1.7 Secrets and personal data
+
+- [ ] 1.7.1 **P0 Improve** — Non-JSON provider responses are logged, and raw responses are attached to exceptions, without redaction. Redact both.
+- [ ] 1.7.2 **P1 Improve** — Mask customer email, phone and wallet ID in logs.
+- [ ] 1.7.3 **P1 Improve** — `epay:check` fails when a key file is readable by other users or sits under `public/`, or when a published test credential is used in live mode.
+- [ ] 1.7.4 **P1 Improve** — Stop tracking the empty `.env`. It is in `.gitignore` but still in git, so real credentials added there could be committed.
+
+**Phase 1 is done when** every reproduced bug has a regression test, and forged, repeated, reordered and simultaneous callbacks cannot change a correct outcome.
+
+---
+
+### Phase 2 — Data, refunds and QR
+
+**Goal:** the database explains every payment without reading provider dashboards.
+
+#### 2.1 Schema
+
+- [x] 2.1.1 `mode`, `expires_at` and `refunded_amount` on transactions
+- [x] 2.1.2 `epay_refunds` table
+- [x] 2.1.3 Long text allowed for descriptions and failure reasons
+- [x] 2.1.4 Integer, UUID or ULID keys for `payable`
+- [x] 2.1.5 Combined index for rechecks
+- [ ] 2.1.6 **P0 Improve** — Run migrations up and down on real MySQL, MariaDB and PostgreSQL. Only SQLite has been run.
+- [ ] 2.1.7 **P1 Feature** — Tables for status history (1.3.4) and webhooks (1.6.3).
+
+#### 2.2 Use the new columns
+
+- [ ] 2.2.1 **P0 Feature** — Save `mode` at checkout and use it for every later check.
+- [ ] 2.2.2 **P0 Feature** — Save `expires_at` when the provider returns it.
+- [ ] 2.2.3 **P1 Feature** — Save the provider's settlement transaction ID separately from its lookup key. Khalti and IME Pay use different values for each, and support staff need both.
+- [ ] 2.2.4 **P1 Feature** — Save the instrument used (wallet, bank or card brand) when known.
+
+#### 2.3 Refunds
+
+- [ ] 2.3.1 **P0 Feature** — `Refund` model, status enum and `Transaction::refunds()`.
+- [ ] 2.3.2 **P0 Feature** — `EPay::refund($reference, $amount, $reason)`: check the driver supports it, save the request, call the provider, save the result.
+- [ ] 2.3.3 **P0 Feature** — Lock the transaction and reject refunds above the remaining balance.
+- [ ] 2.3.4 **P0 Bug** — `RefundProcessed` is documented but never fired. Fire it on success, and add `RefundFailed`.
+- [ ] 2.3.5 **P0 Improve** — Treat a timeout as unknown, not failed, so a retry cannot refund twice.
+- [ ] 2.3.6 **P1 Feature** — Record manual refunds made in a provider dashboard, for drivers without a refund API.
+- [ ] 2.3.7 **P1 Feature** — Detect refunds reported by provider status checks, such as eSewa's full and partial refund statuses.
+- [ ] 2.3.8 **P1 Feature** — `epay:refund` command with confirmation.
+
+#### 2.4 QR payments
+
+- [ ] 2.4.1 **P0 Feature** — `EPay::qr()` that generates a QR and records the transaction. Calling `generateQr()` directly records nothing.
+- [ ] 2.4.2 **P1 Feature** — Status endpoint an application page can poll without exposing payment details.
+- [ ] 2.4.3 **P1 Feature** — Blade QR page with amount, countdown and automatic redirect.
+- [ ] 2.4.4 **P2 Feature** — Fonepay and NepalPay QR websocket status.
+
+#### 2.5 Retention
+
+- [ ] 2.5.1 **P1 Feature** — `epay:prune` to clear stored payloads and customer details after a set period, while keeping the financial record.
+- [ ] 2.5.2 **P1 Feature** — Optional encryption for customer and payload columns.
+
+**Phase 2 is done when** full, partial, repeated and timed-out refunds are tested, and the total refunded can never exceed the amount paid.
+
+---
+
+### Phase 3 — Provider coverage
+
+**Goal:** every driver is either certified against the provider or clearly marked as not ready.
+
+**Certification checklist, applied to each driver**
+
+1. Contract confirmed from an official document or merchant kit, with source and date recorded.
+2. Success, failure, cancel, expiry and unknown reference tested in the sandbox.
+3. Signature checked against a real provider payload.
+4. Status, amount, fee and currency confirmed.
+5. Refund and webhook tested, where offered.
+6. Sanitised responses saved as test fixtures.
+7. One small live payment verified and, where possible, refunded.
+
+#### 3.1 Certify confirmed drivers
+
+- [ ] 3.1.1 **P0** — eSewa. Resolve which sandbox host is current; the published signature example does not reproduce.
+- [ ] 3.1.2 **P0** — Khalti, including the refund method and amount unit, which its documentation leaves unclear.
+- [ ] 3.1.3 **P0** — connectIPS. Confirm the live host, since public integrations disagree.
+- [ ] 3.1.4 **P0** — IME Pay. Ask IME Khalti whether the separate merchant API continues after the merger, then keep, redirect or retire the driver.
+- [ ] 3.1.5 **P0** — Fonepay. Confirm the amount format, and get an official document to replace community sources.
+- [ ] 3.1.6 **P1** — MyPay.
+- [ ] 3.1.7 **P1** — NepalPay QR. Confirm the hosts and the report endpoint's authentication.
+- [ ] 3.1.8 **P1** — NPS. Get the live host, field names and statuses from the onboarding kit.
+
+#### 3.2 Card gateways
+
+- [ ] 3.2.1 **P0 Improve** — Make JWT the default for Cybersource REST calls before HTTP Signature is withdrawn. Partial: `rest_auth=jwt` exists.
+- [ ] 3.2.2 **P1** — Certify NIC Asia, Global IME and Laxmi Sunrise.
+- [ ] 3.2.3 **P1 Feature** — Cybersource transaction lookup, void and authorisation reversal.
+- [ ] 3.2.4 **P1** — Confirm with NIMB that it issues Secure Acceptance keys.
+- [ ] 3.2.5 **P1 Feature** — Himalayan Bank driver, from its merchant kit.
+- [ ] 3.2.6 **P1 Feature** — Nabil Bank driver, from its merchant kit.
+- [ ] 3.2.7 **P1 Feature** — NCHL card gateway driver, covering NMB and, if confirmed, Siddhartha.
+- [ ] 3.2.8 **P0 Improve** — Until confirmed, mark `hbl`, `nabil`, `sbl`, `ebl` and `nimb` as unverified. They currently show as ready because verification is recorded for Cybersource, not per bank.
+- [ ] 3.2.9 **P2 Feature** — Card payments in currencies other than NPR, where the bank allows it.
+- [ ] 3.2.10 **P2** — Survey the remaining commercial banks for e-commerce card gateways.
+
+#### 3.3 Confirm or remove unconfirmed drivers
+
+- [ ] 3.3.1 **P0 Improve** — Refuse live mode for unconfirmed drivers unless the application explicitly opts in.
+- [ ] 3.3.2 **P1** — Hamro Pay (a community-documented API gives a starting point)
+- [ ] 3.3.3 **P1** — Namaste Pay
+- [ ] 3.3.4 **P1** — CellPay
+- [ ] 3.3.5 **P1** — CG Pay
+- [ ] 3.3.6 **P2** — QPay
+- [ ] 3.3.7 **P2** — MOCO and iPay
+- [ ] 3.3.8 **P1** — Prabhu Pay: not on the NRB list, and its known hosts do not resolve. Confirm it still operates, or remove it.
+- [ ] 3.3.9 **P1** — PayWell: not on the NRB list. Confirm or remove.
+- [ ] 3.3.10 **P1** — SCT: confirm it offers e-commerce checkout and obtain the kit.
+- [ ] 3.3.11 **P0 Improve** — Remove the `npi` checkout driver. The public NPI product is for transfers and payouts.
+
+#### 3.4 Providers with no driver
+
+For each: ask whether it offers web checkout, request the kit, then build or record "no merchant checkout".
+
+- [ ] 3.4.1 **P1** — Moru
+- [ ] 3.4.2 **P1** — City Pay
+- [ ] 3.4.3 **P1** — DigiPay
+- [ ] 3.4.4 **P2** — N-Cash
+- [ ] 3.4.5 **P2** — iCash
+- [ ] 3.4.6 **P2** — Dpaisa
+- [ ] 3.4.7 **P2** — Nimbuzz Pay
+- [ ] 3.4.8 **P2** — YOApp
+- [ ] 3.4.9 **P2** — Yatra Card
+- [ ] 3.4.10 **P1** — Gateway Payment Service
+- [ ] 3.4.11 **P2** — Compare coverage with the NRB list every six months.
+
+**Phase 3 is done when** every licensed provider is certified, waiting on a named contact, or recorded as having no merchant checkout.
+
+---
+
+### Phase 4 — Extensibility and developer experience
+
+#### 4.1 Open the provider model (before 1.0, because it changes the contract)
+
+- [ ] 4.1.1 **P0 Bug** — `extend()` accepts custom drivers, but `name()` must return the package's fixed `Provider` enum, so a new provider cannot identify itself. Use a string key and keep the enum for built-in providers.
+- [ ] 4.1.2 **P0 Improve** — Move label, channel and verification status from the enum to driver metadata, set per instance.
+- [ ] 4.1.3 **P1 Feature** — Publish a reusable contract test suite that any driver can run.
+- [ ] 4.1.4 **P1 Improve** — Make capabilities the single source for `supports()` and `epay:drivers`, which currently work differently.
+
+#### 4.2 Application tools
+
+- [ ] 4.2.1 **P1 Feature** — `EPay::available($amount)`: configured drivers usable for an amount, with label, channel and logo.
+- [ ] 4.2.2 **P1 Feature** — Blade payment method selector, accessible and publishable.
+- [ ] 4.2.3 **P1 Feature** — `HasPayments` trait for orders: `payments()`, `latestPayment()`, `isPaid()`.
+- [ ] 4.2.4 **P1 Feature** — Test helpers for refunds, webhooks and late payments.
+- [ ] 4.2.5 **P1 Feature** — English and Nepali translations for pages and messages.
+- [ ] 4.2.6 **P2 Feature** — `epay:make-driver` generator.
+- [ ] 4.2.7 **P2 Feature** — JSON checkout response for single-page and mobile front ends.
+- [ ] 4.2.8 **P2 Feature** — Runtime credentials for multi-merchant applications, without sharing cached driver instances.
+
+#### 4.3 Commands
+
+- [ ] 4.3.1 **P1 Feature** — `epay:check --ping` to test reachability and authentication without creating a payment.
+- [ ] 4.3.2 **P1 Feature** — `epay:status {reference}` to show the transaction, its history and the provider's current answer.
+
+**Phase 4 is done when** an external package can add a provider and pass the contract tests without editing e-pay.
+
+---
+
+### Phase 5 — Quality and compatibility
+
+#### 5.1 Supported versions
+
+- [x] 5.1.1 **P0 Feature** — Support Laravel 13, the [current release](https://laravel.com/docs/13.x/releases). It needs PHP 8.3 or later.
+- [x] 5.1.2 **P0 Improve** — Require Laravel 12 or later. Laravel 11 is dropped; its security support ended in March 2026.
+- [ ] 5.1.3 **P1 Improve** — Test on PHP 8.2 to 8.5 where the Laravel version allows it.
+
+#### 5.2 Tests
+
+- [ ] 5.2.1 **P0 Feature** — Regression tests for every Phase 1 bug.
+- [ ] 5.2.2 **P0 Feature** — Simultaneous callback, webhook and recheck tests on a real database.
+- [ ] 5.2.3 **P0 Feature** — Shared contract test for all drivers.
+- [ ] 5.2.4 **P1 Feature** — Opt-in sandbox suite using credentials from the environment.
+- [ ] 5.2.5 **P1 Improve** — Measure coverage, then require 90% for drivers, signers and the recorder.
+- [ ] 5.2.6 **P1 Feature** — Test a clean install in a new Laravel application.
+
+#### 5.3 Automation
+
+- [ ] 5.3.1 **P0 Feature** — Continuous integration for tests, Pint, PHPStan and `composer validate`, across supported versions. None exists.
+- [ ] 5.3.2 **P0 Feature** — Database jobs for MySQL, MariaDB and PostgreSQL.
+- [ ] 5.3.3 **P1 Improve** — Raise PHPStan from level 5 to 8.
+- [ ] 5.3.4 **P1 Feature** — Dependency and secret scanning.
+- [ ] 5.3.5 **P2 Feature** — Scheduled sandbox check that reports provider changes.
+
+**Phase 5 is done when** every pull request is checked on all supported Laravel, PHP and database versions.
+
+---
+
+### Phase 6 — Documentation and release
+
+#### 6.1 Documentation
+
+- [ ] 6.1.1 **P0 Improve** — Correct the README where it overstates current behaviour: automatic rechecks, refund events, and the security model.
+- [ ] 6.1.2 **P0 Feature** — Production checklist: queue worker, scheduler, HTTPS, webhook URLs, keys and live mode.
+- [ ] 6.1.3 **P0 Feature** — Public support table: provider, certification status, refunds, webhooks, last checked.
+- [ ] 6.1.4 **P1 Feature** — Guides for retries, refunds, QR, webhooks and custom drivers.
+- [ ] 6.1.5 **P1 Feature** — Troubleshooting guide by symptom.
+- [ ] 6.1.6 **P1 Feature** — Small example application with an order, retry and refund.
+- [ ] 6.1.7 **P2 Feature** — Quick start in Nepali.
+
+#### 6.2 Project files
+
+- [ ] 6.2.1 **P0 Feature** — `SECURITY.md` with a private reporting address and supported versions.
+- [ ] 6.2.2 **P1 Feature** — `CONTRIBUTING.md`, issue templates and a new-provider template.
+- [ ] 6.2.3 **P1 Improve** — `.gitattributes`, so tests and internal documents are left out of the Composer download.
+
+#### 6.3 Release
+
+- [ ] 6.3.1 **P0** — Confirm the package name is available on Packagist.
+- [ ] 6.3.2 **P0** — Publish a beta and complete real payments in at least one application.
+- [ ] 6.3.3 **P0** — Security review of callbacks, webhooks, refunds and signing by someone who did not write them.
+- [ ] 6.3.4 **P0** — Pass every gate in section 7, then tag 1.0.0.
+- [ ] 6.3.5 **P1** — Versioning policy: semantic versions, and how provider-forced changes are handled.
+
+---
+
+### Phase 7 — Operations (after 1.0)
+
+#### 7.1 Reconciliation
+
+- [ ] 7.1.1 **P1 Feature** — Compare stored payments with provider reports or settlement files.
+- [ ] 7.1.2 **P1 Feature** — Report missing, duplicate and mismatched payments.
+- [ ] 7.1.3 **P2 Feature** — Record settlement date, fees and net amount.
+
+#### 7.2 Monitoring
+
+- [ ] 7.2.1 **P1 Feature** — Events for provider errors, rejected callbacks and unresolved payments.
+- [ ] 7.2.2 **P1 Feature** — `epay:report` for success rate, pending age and failures by provider.
+- [ ] 7.2.3 **P2 Feature** — Temporarily hide a provider from the selector after repeated failures.
+
+#### 7.3 Integrations
+
+- [ ] 7.3.1 **P2 Feature** — Admin panel package for transactions and refunds.
+- [ ] 7.3.2 **P2 Feature** — Livewire and Inertia examples.
+- [ ] 7.3.3 **P2 Feature** — Shareable payment links.
+- [ ] 7.3.4 **P2 Feature** — CSV export using Bikram Sambat and Gregorian dates.
+
+---
+
+## 6. Provider requirements
+
+Section numbers are referenced from the source code, so keep them. Where this section and `docs/providers/` differ, the provider document wins.
+
+### 6.1 eSewa
+
+Form POST checkout with HMAC-SHA256. Amounts in rupees. References allow letters, digits and hyphens. The signed callback is followed by a status check. No refund API in the driver. See [esewa.md](docs/providers/esewa.md).
+
+### 6.2 Khalti
+
+REST checkout. Amounts in paisa. The callback is unsigned, so lookup by `pidx` is mandatory and `pidx` must be saved at checkout. Refunds use the transaction ID, not `pidx`. See [khalti.md](docs/providers/khalti.md).
+
+### 6.3 IME Pay
+
+Token, redirect, confirm and recheck. Amounts in rupees. Payments may be reversed if confirmation is missed. See [imepay.md](docs/providers/imepay.md) and item 3.1.4.
 
 ### 6.4 Prabhu Pay
 
-| | Staging | Live |
-|---|---|---|
-| Base | `https://stageapi.prabhupay.com/api/EPayment/` ⚠ | `https://api.prabhupay.com/api/EPayment/` ⚠ |
+Unconfirmed. See [prabhupay.md](docs/providers/prabhupay.md) and item 3.3.8.
 
-- **Initiate** `POST Initiate {merchantId, password, totalAmount, invoiceNo, productDetails[], returnUrl, cancelUrl}` → `{status, message, data:{redirectionUrl}}`.
-- **Callback** `GET returnUrl?invoiceNo=&status=`.
-- **Verify** `POST CheckStatus {merchantId, password, invoiceNo}` → `{status, data:{transactionId, amount, status}}`.
-- **Mapping**: `00`/`Success` → COMPLETED, `Pending` → PENDING, `Failed` → FAILED, `Cancelled` → CANCELLED.
+### 6.5 Smaller wallets
 
-### 6.5 CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay
+MyPay has its own confirmed driver: [mypay.md](docs/providers/mypay.md). CellPay, Namaste Pay, CG Pay, QPay, MOCO, Hamro Pay, PayWell and iPay share `AbstractRedirectWalletDriver` with assumed endpoints and fields: [other-wallets.md](docs/providers/other-wallets.md). Replace the assumptions from each merchant kit; do not go live on them.
 
-These share a common shape: `POST initiate` with merchant id + HMAC → redirect URL; `GET return` with reference; `POST status` with reference. Implement via `AbstractRedirectWalletDriver` with per-provider overrides for:
+### 6.6 connectIPS
 
-- endpoint URLs (sandbox / live)
-- field names
-- signing algorithm and canonical string
-- status mapping
-
-Each is delivered only once the provider's merchant documentation and sandbox credentials are obtained. Until then the driver class exists, throws `ConfigurationException('Provider docs pending')`, and is excluded from `epay:check`.
-
-### 6.6 connectIPS (NCHL)
-
-| | UAT | Live |
-|---|---|---|
-| Login page (form POST) | `https://uat.connectips.com/connectipswebgw/loginpage` | `https://login.connectips.com/connectipswebgw/loginpage` |
-| Validate | `https://uat.connectips.com/connectipswebws/api/creditor/validatetxn` | `https://connectips.com/connectipswebws/api/creditor/validatetxn` |
-| Txn detail | `.../connectipswebws/api/creditor/gettxndetail` | same |
-
-**Initiate (form POST fields)**
-
-`MERCHANTID`, `APPID`, `APPNAME`, `TXNID` (≤20 chars, unique), `TXNDATE` (`DD-MM-YYYY`), `TXNCRNCY` (`NPR`), `TXNAMT` (**paisa**, integer), `REFERENCEID` (≤20), `REMARKS` (≤50), `PARTICULARS` (≤50), `TOKEN`
-
-`TOKEN` = base64( SHA256withRSA( `"MERCHANTID={..},APPID={..},APPNAME={..},TXNID={..},TXNDATE={..},TXNCRNCY={..},TXNAMT={..},REFERENCEID={..},REMARKS={..},PARTICULARS={..},TOKEN=TOKEN"`, privateKey from PFX ) )
-
-**Callback** `GET return_url?TXNID=` on success; failure URL on cancel. No signature.
-
-**Verify** `POST validatetxn`, `Authorization: Basic base64(APPID:APP_PASSWORD)`, body `{merchantId, appId, referenceId: TXNID, txnAmt, token}` where token = SHA256withRSA(`"MERCHANTID=..,APPID=..,REFERENCEID=..,TXNAMT=..""`).
-
-Response `{status: SUCCESS|FAILED|ERROR, statusDesc, txnAmount, referenceId}`.
-
-**Mapping**: SUCCESS → COMPLETED, FAILED → FAILED, ERROR → AMBIGUOUS (retry).
-
-**Edge cases**: PFX must be loaded with `openssl_pkcs12_read`; cache the extracted private key in memory only. `TXNID` reused across retries will be rejected; generate a new one per attempt and store mapping to order.
+RSA-signed form POST. Amounts in paisa. Transaction ID up to 20 characters. The callback carries no status, and validation needs the original amount. See [connectips.md](docs/providers/connectips.md).
 
 ### 6.7 Fonepay
 
-| | Dev | Live |
-|---|---|---|
-| Merchant request | `https://dev-clientapi.fonepay.com/api/merchantRequest` | `https://clientapi.fonepay.com/api/merchantRequest` |
-| Verification | `https://dev-clientapi.fonepay.com/api/merchantRequest/verificationMerchant` | `https://clientapi.fonepay.com/api/merchantRequest/verificationMerchant` |
+HMAC-SHA512 redirect and dynamic QR. Amounts in rupees. Reference up to 25 characters. Verification returns XML. See [fonepay.md](docs/providers/fonepay.md).
 
-**Initiate (GET redirect with query params)**
+### 6.8 NPI and NepalPay QR
 
-`PID` (merchant code), `MD`=`P`, `AMT` (rupees, 2 dp), `CRN`=`NPR`, `DT` (`MM/DD/YYYY`), `R1` (remark, ≤160), `R2` (remark2), `RU` (return url), `PRN` (unique ref), `DV`
+NepalPay QR has signed webhooks and a transaction report: [nepalpayqr.md](docs/providers/nepalpayqr.md). NPI is not a checkout product: [npi.md](docs/providers/npi.md) and item 3.3.11.
 
-`DV` = hex( HMAC-SHA512( `"{PID},{MD},{PRN},{AMT},{CRN},{DT},{R1},{R2},{RU}"`, secret ) )
+### 6.9 Cybersource Secure Acceptance
 
-**Callback** `GET RU?PRN&PID&PS&RC&UID&BC&INI&P_AMT&R_AMT&DV`
-
-Driver recomputes `DV` = HMAC-SHA512(`"{PRN},{PID},{PS},{RC},{UID},{BC},{INI},{P_AMT},{R_AMT}"`) and rejects on mismatch.
-
-**Verify** `GET verificationMerchant?PRN&PID&BID&AMT&UID&DV` with `DV` = HMAC-SHA512(`"{PID},{AMT},{PRN},{BID},{UID}"`) → `{success, message, ...}`.
-
-**Mapping**: `PS=true && RC=successful` and verify success → COMPLETED; `PS=false` → FAILED; `RC=cancelled` → CANCELLED.
-
-### 6.8 NCHL NPI (National Payments Interface)
-
-REST API from NCHL covering connectIPS, NepalPay QR, and bank-to-bank. Auth: Basic (app id / password) plus SHA256withRSA signatures as in connectIPS.
-
-- **Initiate** `POST /api/v1/payment/init` ⚠ → `{paymentUrl, transactionId}`.
-- **Verify** `POST /api/v1/payment/status` ⚠ `{merchantId, appId, referenceId, token}`.
-- **Webhook** NCHL pushes a signed JSON on completion; `VerifyWebhookSignature` validates with NCHL's public certificate.
-
-Implemented as `NpiDriver` reusing `RsaSigner`. `NepalPayQrDriver` extends it with `generateQr()` returning the QR string and image for `SupportsQr`.
-
-### 6.9 Cybersource Secure Acceptance (NIC Asia, HBL, Nabil, Global IME, Siddhartha, NIMB, Laxmi Sunrise, EBL)
-
-| | Test | Live |
-|---|---|---|
-| Hosted checkout | `https://testsecureacceptance.cybersource.com/pay` | `https://secureacceptance.cybersource.com/pay` |
-| Silent order post | `https://testsecureacceptance.cybersource.com/silent/pay` | `https://secureacceptance.cybersource.com/silent/pay` |
-
-**Initiate (form POST fields)**
-
-`access_key`, `profile_id`, `transaction_uuid`, `signed_field_names`, `unsigned_field_names`, `signed_date_time` (`Y-m-d\TH:i:s\Z` UTC), `locale`, `transaction_type`=`sale`, `reference_number`, `amount` (rupees, 2 dp), `currency`=`NPR`, optional `bill_to_*`, `signature`
-
-`signature` = base64( HMAC-SHA256( `"k1=v1,k2=v2,..."` in `signed_field_names` order, secret_key ) )
-
-**Callback** `POST` to the profile's configured return URL with all fields plus `decision`, `reason_code`, `transaction_id`, `auth_amount`, `req_reference_number`, `signature`. Driver re-signs `signed_field_names` and rejects on mismatch. Because the callback is signed by Cybersource with the shared secret, it may be trusted; `verify()` still re-queries the Transaction Details REST API when API credentials are configured, otherwise returns the stored signed result.
-
-**Mapping**
-
-| decision | PaymentStatus |
-|---|---|
-| ACCEPT | COMPLETED |
-| REVIEW | PENDING |
-| DECLINE | FAILED |
-| ERROR | FAILED |
-| CANCEL | CANCELLED |
-
-**Edge cases**: `reason_code` 100 = success; 475 = 3-D Secure challenge required; 476 = 3DS auth failed. `signed_date_time` must be within 15 min of server time. Each bank requires its own `profile_id`; the `acquirer` config key is exposed in `PaymentResult.raw['acquirer']` for reporting.
+Hosted checkout with HMAC-SHA256 over the named fields. The signed response can be trusted once its signature and amount are checked. REST credentials add lookup and refunds. See [cybersource-banks.md](docs/providers/cybersource-banks.md).
 
 ### 6.10 SmartChoice Technologies (SCT)
 
@@ -638,175 +527,38 @@ All API calls: Basic auth (`api_username:api_password`), body includes `Signatur
 
 NPS also exposes `GetPaymentInstrumentDetails` listing wallets, banks, and cards; package exposes this as `EPay::driver('nps')->instruments()` so apps can show a selector.
 
-### 6.12 Fake and Log drivers
+> 6.10 and 6.11 keep the original assumptions in full because the drivers were written from them. Items marked ⚠ need the merchant kit. See [sct.md](docs/providers/sct.md) and [nps.md](docs/providers/nps.md).
 
-- `FakeDriver`: `initiate` returns a redirect to the package's own `/epay/fake/{reference}` page with Approve / Decline / Cancel buttons. `verify` returns whatever was chosen. `EPay::fake()` helper swaps all drivers for fakes in tests and records calls for assertions (`EPay::assertInitiated(fn)`).
-- `LogDriver`: logs the request and returns a redirect to `success_url` with `status=log`.
+### 6.12 Fake and log drivers
 
----
-
-## 7. Routes and Controllers
-
-Package registers (configurable prefix, default `epay`):
-
-| Method | Path | Handler |
-|---|---|---|
-| GET/POST | `/epay/callback/{driver}` | `CallbackController@success` |
-| GET/POST | `/epay/cancel/{driver}` | `CallbackController@cancel` |
-| POST | `/epay/webhook/{driver}` | `WebhookController` (CSRF exempt, signature middleware) |
-| GET | `/epay/fake/{reference}` | fake driver page (non-production only) |
-| GET | `/epay/redirect/{reference}` | renders auto-submit form for POST-based drivers |
-
-`CallbackController` flow:
-
-1. Resolve driver.
-2. `handleCallback($request->all())` → provisional result.
-3. `verify($reference, $expectedAmount)` → authoritative result.
-4. Persist (if enabled), fire event, redirect to application `success`/`failure` URL with `?reference=&status=`.
-
-Applications may disable package routes and call the driver methods from their own controllers.
+For tests and local work only. They must be impossible to use for a production payment (1.2.4).
 
 ---
 
-## 8. Persistence
+## 7. Release gates
 
-Migration `epay_transactions`:
+1.0.0 is tagged only when all of these are true.
 
-| Column | Type |
-|---|---|
-| id | ulid |
-| provider | string(32) |
-| reference | string(64) unique |
-| provider_reference | string(128) nullable, indexed |
-| amount | unsignedBigInteger (paisa) |
-| fee | unsignedBigInteger nullable |
-| currency | char(3) default NPR |
-| status | string(32) indexed |
-| verified_at | timestamp nullable |
-| paid_at | timestamp nullable |
-| customer | json nullable |
-| meta | json nullable |
-| request_payload | json nullable (secrets stripped) |
-| callback_payload | json nullable |
-| verify_payload | json nullable |
-| attempts | unsignedSmallInteger default 0 |
-| payable_type / payable_id | nullable morph |
-| timestamps | |
-
-`Transaction` model offers `scopePending()`, `markCompleted()`, `recheck()`. Optional morph lets apps attach an Order.
+- [ ] Every P0 item is complete, or has a written decision to defer it.
+- [ ] Every rule in section 2 has at least one automated test.
+- [ ] eSewa, Khalti, connectIPS and Fonepay are certified, and at least one Cybersource bank.
+- [ ] Drivers that are not certified cannot run live by accident.
+- [ ] A payment completed after the browser closes is reconciled without manual work.
+- [ ] A forged, repeated or altered callback cannot complete, cancel or fail a payment.
+- [ ] No secret appears in logs, exceptions or stored payloads during the full test run.
+- [ ] Tests pass on every supported Laravel, PHP and database version.
+- [ ] A new user can complete an eSewa sandbox payment in 10 minutes using only the README.
 
 ---
 
-## 9. Events
+## 8. Open decisions
 
-| Event | When |
-|---|---|
-| `PaymentInitiated` | after successful `initiate()` |
-| `PaymentSucceeded` | after `verify()` returns COMPLETED |
-| `PaymentFailed` | FAILED / EXPIRED |
-| `PaymentCancelled` | CANCELLED |
-| `PaymentPending` | PENDING / AMBIGUOUS, recheck scheduled |
-| `RefundProcessed` | after refund API success |
-
-All carry `PaymentResult` and the `Transaction` model (if persistence enabled).
-
----
-
-## 10. Jobs and Commands
-
-| Name | Purpose |
-|---|---|
-| `RecheckPendingPayments` job | Re-verifies PENDING / AMBIGUOUS transactions with exponential back-off (1m, 5m, 15m, 1h, 6h, 24h), then marks EXPIRED. |
-| `epay:recheck {reference?}` | Manual recheck. |
-| `epay:check` | Validates config, credentials, PFX files, and pings sandbox endpoints. |
-| `epay:install` | Publishes config, migration, views. |
-| `epay:drivers` | Lists drivers, mode, capabilities, and readiness. |
-
----
-
-## 11. Security Requirements
-
-1. **Signature verification is mandatory** for every callback that carries one (eSewa, Fonepay, Cybersource, SCT, NPS, NPI). Failure throws `InvalidSignatureException` and logs the attempt.
-2. **Amount verification is mandatory**: `verify()` compares provider-reported amount against `expectedAmount`; mismatch throws `AmountMismatchException` and the transaction is marked FAILED with reason.
-3. **Idempotency**: `verify()` on an already COMPLETED transaction returns the stored result without re-firing events.
-4. **Replay protection**: a `reference` can only transition forward (INITIATED → PENDING → COMPLETED). Callbacks for terminal states are ignored and logged.
-5. **Secrets**: never serialized into `raw`, DTOs, logs, or exceptions. `AbstractDriver::redact()` strips `secret_key`, `password`, `signature`, `token`, `DV`, `TOKEN` from logged payloads.
-6. **Timing-safe comparison** (`hash_equals`) for every signature check.
-7. **TLS only**; `Http::withOptions(['verify' => true])`. No option to disable certificate validation in live mode.
-8. **Webhook endpoints** are CSRF-exempt but signature-protected; unsigned providers' webhooks are rejected unless an IP allowlist is configured.
-9. **PFX / private keys** are read from `storage/` paths, never from `public/`; permission check in `epay:check`.
-10. **Rate limiting** on `/epay/*` routes (default 60/min per IP).
-
----
-
-## 12. Error Handling
-
-| Exception | Raised when |
-|---|---|
-| `ConfigurationException` | missing credential, unreadable PFX, unknown driver |
-| `GatewayException` | HTTP error, non-JSON body, provider error code; carries `providerCode`, `providerMessage`, `raw` |
-| `InvalidSignatureException` | signature mismatch |
-| `AmountMismatchException` | paid amount ≠ expected |
-| `UnsupportedOperationException` | `refund()` on a driver without `SupportsRefund` |
-| `TransactionNotFoundException` | `verify()` for unknown reference when persistence enabled |
-
-All extend `EPayException`. HTTP calls retry on connection errors only, never on 4xx.
-
----
-
-## 13. Testing Requirements
-
-1. Unit tests per driver using `Http::fake()` with recorded sandbox fixtures in `tests/Fixtures/{driver}/`.
-2. Signature tests with known vectors for every signer (HMAC-SHA256, HMAC-SHA512, RSA, Cybersource).
-3. Status mapping tests covering every native status.
-4. Feature tests for `CallbackController` using the fake driver.
-5. Contract test: every driver class passes a shared `PaymentGatewayContractTest`.
-6. A `tests/Sandbox/` suite (skipped by default, run with real sandbox credentials from `.env.testing`) that performs a real initiate + verify against each provider's sandbox.
-7. Minimum 90 % line coverage on `src/Drivers` and `src/Signers`.
-
----
-
-## 14. Documentation Requirements
-
-- `README.md`: install, publish, quick start for each P0 driver, how to add a driver.
-- `docs/providers/{driver}.md`: credentials needed, how to obtain sandbox access, known quirks.
-- `docs/upgrade.md` for breaking changes.
-- PHPDoc on every public method; `phpstan` level 8 clean.
-
----
-
-## 15. Delivery Phases
-
-| Phase | Scope | Exit criteria |
-|---|---|---|
-| **1 — Core + wallets** | Manager, contracts, DTOs, config, routes, persistence, events, Fake/Log drivers, eSewa, Khalti | Both drivers pass sandbox suite; `epay:check` green |
-| **2 — Bank** | connectIPS, Fonepay, RSA signer, recheck job | UAT transaction completes end-to-end |
-| **3 — Cards** | Cybersource generic driver + 8 bank configs, NPS, SCT | NIC Asia test card ACCEPT and DECLINE flows pass |
-| **4 — Remaining wallets** | IME Pay, Prabhu Pay, then CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay as docs arrive | Each driver passes contract test and sandbox test |
-| **5 — NPI / QR / webhooks** | NPI driver, NepalPay QR, webhook controller and signature middleware | Webhook-only completion (user never returns) marks order paid |
-| **6 — Hardening** | Rate limits, replay tests, phpstan 8, docs, 1.0.0 tag | Coverage ≥ 90 %, all docs written |
-
----
-
-## 16. Acceptance Criteria (package-level)
-
-- [ ] `composer require anil/e-pay` then `php artisan epay:install` yields a working eSewa sandbox payment in under 10 minutes following the README.
-- [ ] Switching provider is a one-line change: `EPay::driver('khalti')` instead of `EPay::driver('esewa')`.
-- [ ] Every completed payment in the database has `verified_at` set; no path exists that marks COMPLETED without a server-side verify (except Cybersource signed callback when no API creds, documented).
-- [ ] Tampering with any callback parameter results in FAILED, never COMPLETED.
-- [ ] A payment completed while the user's browser was closed is still reconciled by the recheck job or webhook.
-- [ ] No secret appears in any log line at any log level.
-- [ ] All drivers load with `EPAY_MODE=sandbox` and no live call is possible without `EPAY_MODE=live`.
-
----
-
-## 17. Implementation notes (decisions made during build)
-
-1. **Provider return URLs default to the package callback routes** (`/epay/callback/{driver}`, `/epay/cancel/{driver}`), never to `epay.urls.success`. Those URLs are where the package redirects *after* verification. Per-driver `return_url` / `success_url` config or `PaymentRequest::successUrl` override this for apps that mount their own return routes.
-2. **Khalti and IME Pay `providerReference`** hold the lookup key (`pidx`, `TokenId`) rather than the settlement transaction id, because the recheck job passes `provider_reference` back into `verify()`. The transaction id is in `meta` and `raw`. This supersedes the §4.3 example for those two drivers.
-3. **eSewa documentation signature vector does not reproduce.** The driver signs exactly per spec; the test asserts the digest computed independently with `hash_hmac`. See `docs/providers/esewa.md`.
-4. **The nine P2/P3 wallets are implemented as working flows** on `AbstractRedirectWalletDriver` with best-guess endpoints marked `⚠` rather than throwing "docs pending" (§6.5). Every endpoint can be replaced via `endpoint_override` in the driver config.
-5. **Cybersource** callbacks are HMAC-signed with the shared secret and are therefore returned `verified: true`; `verify()` prefers the signed callback, then the Transaction Search REST API when `merchant_id` / `rest_key_id` / `rest_shared_secret` are configured.
-6. **connectIPS cannot be verified without the amount**; with persistence disabled the controller cannot supply it. Documented limitation in `docs/providers/connectips.md`.
-7. **Reference length** is validated per driver (20 for connectIPS/NPI, 25 for Fonepay); `ReferenceGenerator` defaults to 20 characters.
-8. `phpstan` runs at level 5 with larastan (not level 8 as in §14) for 1.0.
+| # | Decision | Recommendation | Affects |
+|---|---|---|---|
+| D1 | What to do with a reused reference | Reject it; the application creates a new reference per attempt | 1.1.1, 1.1.3 |
+| D2 | How providers are identified | String key, with the enum kept for built-in providers | 4.1.1 |
+| D3 | Minimum Laravel version | **Decided 2026-12-22:** Laravel 12 and later | 5.1.1, 5.1.2 |
+| D4 | Unconfirmed drivers in 1.0 | Ship them marked experimental, with live mode blocked | 3.3.1 |
+| D5 | NPI driver | Remove it before 1.0 | 3.3.11 |
+| D6 | Payments when storage is disabled | Keep as a low-level mode without rechecks, refunds or safety guarantees | Phases 1 and 2 |
+| D7 | Personal data retention period | Let the application choose; take legal advice for the documented default | 2.5.1 |
