@@ -104,7 +104,7 @@ it('matches the eSewa documentation signature vector', function () {
 });
 
 it('parses a signed success callback without marking it verified', function () {
-    $payload = fixture('wallet/esewa/callback_success.json');
+    $payload = jsonFixture('wallet/esewa/callback_success.json');
 
     $result = esewa()->handleCallback($payload);
 
@@ -118,14 +118,14 @@ it('parses a signed success callback without marking it verified', function () {
 });
 
 it('throws InvalidSignatureException on a tampered callback', function () {
-    $decoded = fixture('wallet/esewa/callback_decoded.json');
+    $decoded = jsonFixture('wallet/esewa/callback_decoded.json');
     $decoded['total_amount'] = '999.0';
 
     esewa()->handleCallback(['data' => base64_encode(json_encode($decoded))]);
 })->throws(InvalidSignatureException::class);
 
 it('throws InvalidSignatureException when the signature is missing', function () {
-    $decoded = fixture('wallet/esewa/callback_decoded.json');
+    $decoded = jsonFixture('wallet/esewa/callback_decoded.json');
     unset($decoded['signature']);
 
     esewa()->handleCallback(['data' => base64_encode(json_encode($decoded))]);
@@ -140,7 +140,7 @@ it('returns CANCELLED for the empty failure_url callback', function () {
 });
 
 it('verifies against the status API with product_code, total_amount and transaction_uuid', function () {
-    Http::fake([ESEWA_STATUS => Http::response(fixture('wallet/esewa/status_complete.json'))]);
+    Http::fake([ESEWA_STATUS => Http::response(jsonFixture('wallet/esewa/status_complete.json'))]);
 
     $result = esewa()->verify('ORDER-ES-1', Money::rupees(110));
 
@@ -158,7 +158,7 @@ it('verifies against the status API with product_code, total_amount and transact
 });
 
 it('maps every native status', function (string $file, PaymentStatus $expected) {
-    Http::fake([ESEWA_STATUS => Http::response(fixture("wallet/esewa/status_{$file}.json"))]);
+    Http::fake([ESEWA_STATUS => Http::response(jsonFixture("wallet/esewa/status_{$file}.json"))]);
 
     $result = esewa()->verify('ORDER-ES-1', Money::rupees(110));
 
@@ -174,13 +174,13 @@ it('maps every native status', function (string $file, PaymentStatus $expected) 
 ]);
 
 it('throws AmountMismatchException when the paid amount differs', function () {
-    Http::fake([ESEWA_STATUS => Http::response(fixture('wallet/esewa/status_complete.json'))]);
+    Http::fake([ESEWA_STATUS => Http::response(jsonFixture('wallet/esewa/status_complete.json'))]);
 
     esewa()->verify('ORDER-ES-1', Money::rupees(999));
 })->throws(AmountMismatchException::class);
 
 it('compares amounts numerically with 2-decimal tolerance', function () {
-    $fx = fixture('wallet/esewa/status_complete.json');
+    $fx = jsonFixture('wallet/esewa/status_complete.json');
     $fx['total_amount'] = '110.00';
     Http::fake([ESEWA_STATUS => Http::response($fx)]);
 
@@ -188,16 +188,16 @@ it('compares amounts numerically with 2-decimal tolerance', function () {
 });
 
 it('resolves the total amount from the callback context when no expected amount is given', function () {
-    Http::fake([ESEWA_STATUS => Http::response(fixture('wallet/esewa/status_complete.json'))]);
+    Http::fake([ESEWA_STATUS => Http::response(jsonFixture('wallet/esewa/status_complete.json'))]);
 
-    $result = esewa()->verify('ORDER-ES-1', null, ['callback' => fixture('wallet/esewa/callback_success.json')]);
+    $result = esewa()->verify('ORDER-ES-1', null, ['callback' => jsonFixture('wallet/esewa/callback_success.json')]);
 
     expect($result->status)->toBe(PaymentStatus::Completed);
     Http::assertSent(fn (Request $r) => $r['total_amount'] === '110');
 });
 
 it('resolves the total amount from context[amount] (paisa) and context[provider_amount] (rupees)', function () {
-    Http::fake([ESEWA_STATUS => Http::response(fixture('wallet/esewa/status_pending.json'))]);
+    Http::fake([ESEWA_STATUS => Http::response(jsonFixture('wallet/esewa/status_pending.json'))]);
 
     esewa()->verify('ORDER-ES-1', null, ['amount' => 11000]);
     esewa()->verify('ORDER-ES-1', null, ['provider_amount' => '110.0']);
@@ -231,7 +231,7 @@ it('throws GatewayException on a non-JSON status response', function () {
 })->throws(GatewayException::class);
 
 it('status() delegates to verify without asserting the amount', function () {
-    Http::fake([ESEWA_STATUS => Http::response(fixture('wallet/esewa/status_complete.json'))]);
+    Http::fake([ESEWA_STATUS => Http::response(jsonFixture('wallet/esewa/status_complete.json'))]);
 
     $result = esewa()->status('ORDER-ES-1', ['amount' => 11000]);
 

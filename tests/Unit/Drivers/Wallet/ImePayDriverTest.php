@@ -48,7 +48,7 @@ it('throws ConfigurationException when credentials are missing', function () {
 })->throws(ConfigurationException::class, 'username, password');
 
 it('gets a token then redirects to Checkout?data=<base64> as the official plugin does', function () {
-    Http::fake([IME_TOKEN => Http::response(fixture('wallet/imepay/gettoken_success.json'))]);
+    Http::fake([IME_TOKEN => Http::response(jsonFixture('wallet/imepay/gettoken_success.json'))]);
 
     $redirect = imepay()->initiate(imeRequest());
 
@@ -64,7 +64,7 @@ it('gets a token then redirects to Checkout?data=<base64> as the official plugin
 });
 
 it('uses live endpoints and the GET response method when configured', function () {
-    Http::fake(['https://payment.imepay.com.np:7979/api/Web/GetToken' => Http::response(fixture('wallet/imepay/gettoken_success.json'))]);
+    Http::fake(['https://payment.imepay.com.np:7979/api/Web/GetToken' => Http::response(jsonFixture('wallet/imepay/gettoken_success.json'))]);
 
     $redirect = imepay(['mode' => 'live', 'response_method' => 'GET'])->initiate(imeRequest());
 
@@ -73,7 +73,7 @@ it('uses live endpoints and the GET response method when configured', function (
 });
 
 it('throws GatewayException when GetToken fails', function () {
-    Http::fake([IME_TOKEN => Http::response(fixture('wallet/imepay/gettoken_error.json'))]);
+    Http::fake([IME_TOKEN => Http::response(jsonFixture('wallet/imepay/gettoken_error.json'))]);
 
     try {
         imepay()->initiate(imeRequest());
@@ -84,15 +84,15 @@ it('throws GatewayException when GetToken fails', function () {
 });
 
 it('extracts the reference from the base64 callback', function () {
-    expect(imepay()->referenceFromCallback(fixture('wallet/imepay/callback_success.json')))->toBe('ORDER-IME-1')
+    expect(imepay()->referenceFromCallback(jsonFixture('wallet/imepay/callback_success.json')))->toBe('ORDER-IME-1')
         ->and(imepay()->referenceFromCallback(['data' => 'not-base64!!']))->toBeNull()
         ->and(imepay()->referenceFromCallback([]))->toBeNull();
 });
 
 it('confirms a successful callback before returning an unverified result', function () {
-    Http::fake([IME_CONFIRM => Http::response(fixture('wallet/imepay/confirm_success.json'))]);
+    Http::fake([IME_CONFIRM => Http::response(jsonFixture('wallet/imepay/confirm_success.json'))]);
 
-    $result = imepay()->handleCallback(fixture('wallet/imepay/callback_success.json'));
+    $result = imepay()->handleCallback(jsonFixture('wallet/imepay/callback_success.json'));
 
     expect($result->status)->toBe(PaymentStatus::Completed)
         ->and($result->verified)->toBeFalse()
@@ -108,7 +108,7 @@ it('confirms a successful callback before returning an unverified result', funct
 
 it('parses the flat-field POST callback used by the official plugins and skips Confirm without a TokenId', function () {
     Http::fake();
-    $payload = fixture('wallet/imepay/callback_post_fields.json');
+    $payload = jsonFixture('wallet/imepay/callback_post_fields.json');
 
     $result = imepay()->handleCallback($payload);
 
@@ -123,9 +123,9 @@ it('parses the flat-field POST callback used by the official plugins and skips C
 });
 
 it('confirms a flat-field callback when it carries the TokenId', function () {
-    Http::fake([IME_CONFIRM => Http::response(fixture('wallet/imepay/confirm_success.json'))]);
+    Http::fake([IME_CONFIRM => Http::response(jsonFixture('wallet/imepay/confirm_success.json'))]);
 
-    $result = imepay()->handleCallback(fixture('wallet/imepay/callback_post_fields.json') + ['TokenId' => 'TKN-123456']);
+    $result = imepay()->handleCallback(jsonFixture('wallet/imepay/callback_post_fields.json') + ['TokenId' => 'TKN-123456']);
 
     expect($result->providerReference)->toBe('TKN-123456')->and($result->raw['confirm']['ResponseCode'])->toBe(0);
     Http::assertSent(fn (Request $r) => $r->url() === IME_CONFIRM && $r['TokenId'] === 'TKN-123456');
@@ -134,13 +134,13 @@ it('confirms a flat-field callback when it carries the TokenId', function () {
 it('throws GatewayException when Confirm is rejected', function () {
     Http::fake([IME_CONFIRM => Http::response(['ResponseCode' => 1, 'ResponseDescription' => 'Token expired'])]);
 
-    imepay()->handleCallback(fixture('wallet/imepay/callback_success.json'));
+    imepay()->handleCallback(jsonFixture('wallet/imepay/callback_success.json'));
 })->throws(GatewayException::class, 'Token expired');
 
 it('does not call Confirm for failed or cancelled callbacks', function (string $file, PaymentStatus $expected) {
     Http::fake();
 
-    $result = imepay()->handleCallback(fixture("wallet/imepay/callback_{$file}.json"));
+    $result = imepay()->handleCallback(jsonFixture("wallet/imepay/callback_{$file}.json"));
 
     expect($result->status)->toBe($expected)->and($result->verified)->toBeFalse();
     Http::assertNothingSent();
@@ -154,7 +154,7 @@ it('returns CANCELLED when the cancel URL is hit without data', function () {
 });
 
 it('verifies via Recheck using the token from context', function () {
-    Http::fake([IME_RECHECK => Http::response(fixture('wallet/imepay/recheck_success.json'))]);
+    Http::fake([IME_RECHECK => Http::response(jsonFixture('wallet/imepay/recheck_success.json'))]);
 
     $result = imepay()->verify('ORDER-IME-1', Money::rupees(110), ['provider_reference' => 'TKN-123456']);
 
@@ -169,9 +169,9 @@ it('verifies via Recheck using the token from context', function () {
 });
 
 it('takes the token from the callback context when no provider reference is given', function () {
-    Http::fake([IME_RECHECK => Http::response(fixture('wallet/imepay/recheck_success.json'))]);
+    Http::fake([IME_RECHECK => Http::response(jsonFixture('wallet/imepay/recheck_success.json'))]);
 
-    imepay()->verify('ORDER-IME-1', Money::rupees(110), ['callback' => fixture('wallet/imepay/callback_success.json')]);
+    imepay()->verify('ORDER-IME-1', Money::rupees(110), ['callback' => jsonFixture('wallet/imepay/callback_success.json')]);
 
     Http::assertSent(fn (Request $r) => $r['TokenId'] === 'TKN-123456');
 });
@@ -183,7 +183,7 @@ it('throws GatewayException when no token is available', function () {
 })->throws(GatewayException::class, 'TokenId');
 
 it('maps every Recheck response code', function (string $file, PaymentStatus $expected) {
-    Http::fake([IME_RECHECK => Http::response(fixture("wallet/imepay/recheck_{$file}.json"))]);
+    Http::fake([IME_RECHECK => Http::response(jsonFixture("wallet/imepay/recheck_{$file}.json"))]);
 
     $result = imepay()->verify('ORDER-IME-1', Money::rupees(110), ['provider_reference' => 'TKN-123456']);
 
@@ -197,7 +197,7 @@ it('maps every Recheck response code', function (string $file, PaymentStatus $ex
 ]);
 
 it('throws AmountMismatchException when the paid amount differs', function () {
-    Http::fake([IME_RECHECK => Http::response(fixture('wallet/imepay/recheck_success.json'))]);
+    Http::fake([IME_RECHECK => Http::response(jsonFixture('wallet/imepay/recheck_success.json'))]);
 
     imepay()->verify('ORDER-IME-1', Money::rupees(999), ['provider_reference' => 'TKN-123456']);
 })->throws(AmountMismatchException::class);

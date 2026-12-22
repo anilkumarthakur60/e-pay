@@ -32,7 +32,7 @@ function sctChecksum(array $values, string $secret = SCT_SECRET): string
 
 function sctCallback(array $overrides = [], string $secret = SCT_SECRET): array
 {
-    $p = array_merge(fixture('card/sct/callback_success.json'), $overrides);
+    $p = array_merge(jsonFixture('card/sct/callback_success.json'), $overrides);
     $p['checksum'] = sctChecksum(['M100', $p['order_id'], $p['txn_id'], $p['status'], $p['amount']], $secret);
 
     return $p;
@@ -40,7 +40,7 @@ function sctCallback(array $overrides = [], string $secret = SCT_SECRET): array
 
 function sctStatusResponse(array $overrides = []): array
 {
-    $r = array_merge(fixture('card/sct/status_success.json'), $overrides);
+    $r = array_merge(jsonFixture('card/sct/status_success.json'), $overrides);
     $r['checksum'] = sctChecksum(['M100', $r['order_id'], $r['txn_id'], $r['status'], $r['amount']]);
 
     return $r;
@@ -108,7 +108,7 @@ it('rejects a callback signed with another secret', function () {
 })->throws(InvalidSignatureException::class);
 
 it('rejects a callback without a checksum', function () {
-    $payload = fixture('card/sct/callback_success.json');
+    $payload = jsonFixture('card/sct/callback_success.json');
     sct()->handleCallback($payload);
 })->throws(InvalidSignatureException::class);
 
@@ -168,7 +168,7 @@ it('rejects a status response with a bad checksum', function () {
 })->throws(InvalidSignatureException::class);
 
 it('accepts a status response without a checksum', function () {
-    Http::fake(['sandbox.sct.com.np/*' => Http::response(fixture('card/sct/status_success.json'))]);
+    Http::fake(['sandbox.sct.com.np/*' => Http::response(jsonFixture('card/sct/status_success.json'))]);
     expect(sct()->verify('ORDER-1', Money::rupees(100))->status)->toBe(PaymentStatus::Completed);
 });
 

@@ -2,6 +2,7 @@
 
 ## 1.0.0 (unreleased)
 
+- Requires Laravel 12 or later; Laravel 13 supported, Laravel 11 dropped.
 - Complete rewrite around a single `PaymentGateway` contract with a driver manager.
 - Wallets: eSewa (ePay v2), Khalti (KPG-2), IME Pay, Prabhu Pay, plus CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay via a shared redirect-wallet base.
 - Bank: connectIPS, Fonepay, NCHL NPI, NepalPay QR.

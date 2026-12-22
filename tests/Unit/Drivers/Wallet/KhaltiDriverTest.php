@@ -55,7 +55,7 @@ it('throws ConfigurationException when the secret key is missing', function () {
 })->throws(ConfigurationException::class, 'secret_key');
 
 it('initiates with Key auth, paisa amount and returns a GET redirect carrying pidx', function () {
-    Http::fake([KHALTI_INITIATE => Http::response(fixture('wallet/khalti/initiate_success.json'))]);
+    Http::fake([KHALTI_INITIATE => Http::response(jsonFixture('wallet/khalti/initiate_success.json'))]);
 
     $redirect = khalti()->initiate(khaltiRequest());
 
@@ -83,7 +83,7 @@ it('initiates with Key auth, paisa amount and returns a GET redirect carrying pi
 });
 
 it('uses the live endpoints in live mode', function () {
-    Http::fake(['https://khalti.com/api/v2/epayment/initiate/' => Http::response(fixture('wallet/khalti/initiate_success.json'))]);
+    Http::fake(['https://khalti.com/api/v2/epayment/initiate/' => Http::response(jsonFixture('wallet/khalti/initiate_success.json'))]);
 
     khalti(['mode' => 'live'])->initiate(khaltiRequest());
 
@@ -103,7 +103,7 @@ it('rejects amounts below 1000 paisa before calling Khalti', function () {
 });
 
 it('throws GatewayException with the provider error on a failed initiate', function () {
-    Http::fake([KHALTI_INITIATE => Http::response(fixture('wallet/khalti/initiate_error.json'), 400)]);
+    Http::fake([KHALTI_INITIATE => Http::response(jsonFixture('wallet/khalti/initiate_error.json'), 400)]);
 
     try {
         khalti()->initiate(khaltiRequest());
@@ -116,7 +116,7 @@ it('throws GatewayException with the provider error on a failed initiate', funct
 });
 
 it('treats the return callback as an unverified hint', function () {
-    $payload = fixture('wallet/khalti/callback_success.json');
+    $payload = jsonFixture('wallet/khalti/callback_success.json');
 
     $result = khalti()->handleCallback($payload);
 
@@ -141,7 +141,7 @@ it('maps callback statuses', function (string $native, PaymentStatus $expected) 
 ]);
 
 it('verifies by pidx from context[provider_reference] with amount in paisa and fee', function () {
-    Http::fake([KHALTI_LOOKUP => Http::response(fixture('wallet/khalti/lookup_completed.json'))]);
+    Http::fake([KHALTI_LOOKUP => Http::response(jsonFixture('wallet/khalti/lookup_completed.json'))]);
 
     $result = khalti()->verify('ORDER-KH-1', Money::paisa(110000), ['provider_reference' => KHALTI_PIDX]);
 
@@ -161,9 +161,9 @@ it('verifies by pidx from context[provider_reference] with amount in paisa and f
 });
 
 it('falls back to the pidx from the callback context', function () {
-    Http::fake([KHALTI_LOOKUP => Http::response(fixture('wallet/khalti/lookup_completed.json'))]);
+    Http::fake([KHALTI_LOOKUP => Http::response(jsonFixture('wallet/khalti/lookup_completed.json'))]);
 
-    khalti()->verify('ORDER-KH-1', null, ['callback' => fixture('wallet/khalti/callback_success.json')]);
+    khalti()->verify('ORDER-KH-1', null, ['callback' => jsonFixture('wallet/khalti/callback_success.json')]);
 
     Http::assertSent(fn (Request $r) => $r['pidx'] === KHALTI_PIDX);
 });
@@ -176,7 +176,7 @@ it('throws GatewayException when no pidx is available', function () {
 
 it('maps every lookup status, honouring the documented HTTP code per status', function (string $file, int $http, PaymentStatus $expected) {
     // docs.khalti.com/khalti-epayment/ "Payment Status Code": Expired and User canceled are answered with HTTP 400.
-    Http::fake([KHALTI_LOOKUP => Http::response(fixture("wallet/khalti/lookup_{$file}.json"), $http)]);
+    Http::fake([KHALTI_LOOKUP => Http::response(jsonFixture("wallet/khalti/lookup_{$file}.json"), $http)]);
 
     $result = khalti()->verify('ORDER-KH-1', Money::paisa(110000), ['provider_reference' => KHALTI_PIDX]);
 
@@ -193,7 +193,7 @@ it('maps every lookup status, honouring the documented HTTP code per status', fu
 
 it('returns NOT_FOUND for an unknown pidx whatever the HTTP code', function (int $http) {
     // Documented body {"detail": "Not found.", "error_key": "validation_error"}; the HTTP code is not documented.
-    Http::fake([KHALTI_LOOKUP => Http::response(fixture('wallet/khalti/lookup_not_found.json'), $http)]);
+    Http::fake([KHALTI_LOOKUP => Http::response(jsonFixture('wallet/khalti/lookup_not_found.json'), $http)]);
 
     $result = khalti()->verify('ORDER-KH-1', Money::paisa(110000), ['provider_reference' => 'nope']);
 
@@ -207,7 +207,7 @@ it('throws GatewayException on an invalid key (HTTP 401)', function () {
 })->throws(GatewayException::class, 'Invalid token');
 
 it('refunds in full using the transaction_id from meta', function () {
-    Http::fake([KHALTI_REFUND => Http::response(fixture('wallet/khalti/refund_success.json'))]);
+    Http::fake([KHALTI_REFUND => Http::response(jsonFixture('wallet/khalti/refund_success.json'))]);
 
     $result = khalti()->refund(new RefundRequest('ORDER-KH-1', KHALTI_PIDX, meta: ['transaction_id' => KHALTI_TXN]));
 
@@ -225,7 +225,7 @@ it('refunds in full using the transaction_id from meta', function () {
 });
 
 it('refunds partially (paisa) and adds mobile for bank refunds', function () {
-    Http::fake([KHALTI_REFUND => Http::response(fixture('wallet/khalti/refund_success.json'))]);
+    Http::fake([KHALTI_REFUND => Http::response(jsonFixture('wallet/khalti/refund_success.json'))]);
 
     $result = khalti()->refund(new RefundRequest('ORDER-KH-1', KHALTI_PIDX, Money::rupees(50), meta: ['transaction_id' => KHALTI_TXN, 'mobile' => '9800000001']));
 
@@ -235,8 +235,8 @@ it('refunds partially (paisa) and adds mobile for bank refunds', function () {
 
 it('looks the transaction_id up by pidx when meta does not carry it', function () {
     Http::fake([
-        KHALTI_LOOKUP => Http::response(fixture('wallet/khalti/lookup_completed.json')),
-        KHALTI_REFUND => Http::response(fixture('wallet/khalti/refund_success.json')),
+        KHALTI_LOOKUP => Http::response(jsonFixture('wallet/khalti/lookup_completed.json')),
+        KHALTI_REFUND => Http::response(jsonFixture('wallet/khalti/refund_success.json')),
     ]);
 
     $result = khalti()->refund(new RefundRequest('ORDER-KH-1', KHALTI_PIDX));
@@ -259,13 +259,13 @@ it('throws GatewayException when Khalti rejects the refund', function () {
 })->throws(GatewayException::class, 'already refunded');
 
 it('throws AmountMismatchException when the paid amount differs', function () {
-    Http::fake([KHALTI_LOOKUP => Http::response(fixture('wallet/khalti/lookup_completed.json'))]);
+    Http::fake([KHALTI_LOOKUP => Http::response(jsonFixture('wallet/khalti/lookup_completed.json'))]);
 
     khalti()->verify('ORDER-KH-1', Money::paisa(100000), ['provider_reference' => KHALTI_PIDX]);
 })->throws(AmountMismatchException::class);
 
 it('does not assert the amount for non-completed statuses', function () {
-    Http::fake([KHALTI_LOOKUP => Http::response(fixture('wallet/khalti/lookup_pending.json'))]);
+    Http::fake([KHALTI_LOOKUP => Http::response(jsonFixture('wallet/khalti/lookup_pending.json'))]);
 
     expect(khalti()->verify('ORDER-KH-1', Money::paisa(1), ['provider_reference' => KHALTI_PIDX])->status)->toBe(PaymentStatus::Pending);
 });

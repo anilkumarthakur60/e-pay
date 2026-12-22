@@ -42,7 +42,7 @@ it('throws ConfigurationException when username or password is missing', functio
 })->throws(ConfigurationException::class, 'username, password');
 
 it('initiates with the API_KEY header and the documented JSON body, returning a GET redirect', function () {
-    Http::fake([MYPAY_INITIATE => Http::response(fixture('wallet/mypay/initiate_success.json'))]);
+    Http::fake([MYPAY_INITIATE => Http::response(jsonFixture('wallet/mypay/initiate_success.json'))]);
 
     $redirect = mypay()->initiate(mypayRequest());
 
@@ -66,7 +66,7 @@ it('initiates with the API_KEY header and the documented JSON body, returning a 
 });
 
 it('uses the live endpoint in live mode and honours a per-request return URL', function () {
-    Http::fake(['https://smartdigitalnepal.com/api/use-mypay-payments' => Http::response(fixture('wallet/mypay/initiate_success.json'))]);
+    Http::fake(['https://smartdigitalnepal.com/api/use-mypay-payments' => Http::response(jsonFixture('wallet/mypay/initiate_success.json'))]);
 
     mypay(['mode' => 'live'])->initiate(mypayRequest()->with(['successUrl' => 'https://shop.test/ok']));
 
@@ -86,7 +86,7 @@ it('rejects an OrderId shorter than 6 characters before calling MyPay', function
 });
 
 it('throws GatewayException with the provider message on the HTTP 400 error envelope', function () {
-    Http::fake([MYPAY_INITIATE => Http::response(fixture('wallet/mypay/initiate_error.json'), 400)]);
+    Http::fake([MYPAY_INITIATE => Http::response(jsonFixture('wallet/mypay/initiate_error.json'), 400)]);
 
     try {
         mypay()->initiate(mypayRequest());
@@ -105,7 +105,7 @@ it('throws GatewayException when a 200 response carries status false or no Redir
 })->throws(GatewayException::class, 'Duplicate OrderId');
 
 it('parses the unsigned return URL as a PENDING, unverified hint', function () {
-    $payload = fixture('wallet/mypay/callback_return.json');
+    $payload = jsonFixture('wallet/mypay/callback_return.json');
     $gateway = mypay();
 
     $result = $gateway->handleCallback($payload);
@@ -122,7 +122,7 @@ it('parses the unsigned return URL as a PENDING, unverified hint', function () {
 });
 
 it('verifies by MerchantTransactionId from context[provider_reference] and flags the amount as unverified', function () {
-    Http::fake([MYPAY_STATUS => Http::response(fixture('wallet/mypay/status_success.json'))]);
+    Http::fake([MYPAY_STATUS => Http::response(jsonFixture('wallet/mypay/status_success.json'))]);
 
     $result = mypay()->verify('ORDER-MYPAY-1', Money::rupees(110), ['provider_reference' => MYPAY_MTID]);
 
@@ -143,7 +143,7 @@ it('verifies by MerchantTransactionId from context[provider_reference] and flags
 });
 
 it('returns no amount when verify() is called without an expected amount', function () {
-    Http::fake([MYPAY_STATUS => Http::response(fixture('wallet/mypay/status_success.json'))]);
+    Http::fake([MYPAY_STATUS => Http::response(jsonFixture('wallet/mypay/status_success.json'))]);
 
     $result = mypay()->status('ORDER-MYPAY-1', ['provider_reference' => MYPAY_MTID]);
 
@@ -153,15 +153,15 @@ it('returns no amount when verify() is called without an expected amount', funct
 });
 
 it('resolves the MerchantTransactionId from the callback in context', function () {
-    Http::fake([MYPAY_STATUS => Http::response(fixture('wallet/mypay/status_success.json'))]);
+    Http::fake([MYPAY_STATUS => Http::response(jsonFixture('wallet/mypay/status_success.json'))]);
 
-    mypay()->verify('ORDER-MYPAY-1', null, ['callback' => fixture('wallet/mypay/callback_return.json')]);
+    mypay()->verify('ORDER-MYPAY-1', null, ['callback' => jsonFixture('wallet/mypay/callback_return.json')]);
 
     Http::assertSent(fn (Request $r) => $r['MerchantTransactionId'] === MYPAY_MTID && ! isset($r['GatewayTransactionId']));
 });
 
 it('falls back to GatewayTransactionId when the callback has no MerchantTransactionId', function () {
-    Http::fake([MYPAY_STATUS => Http::response(fixture('wallet/mypay/status_success.json'))]);
+    Http::fake([MYPAY_STATUS => Http::response(jsonFixture('wallet/mypay/status_success.json'))]);
 
     mypay()->verify('ORDER-MYPAY-1', null, ['callback' => ['GatewayTransactionId' => 'GTI-98765', 'TrnxId' => 'ORDER-MYPAY-1']]);
 
@@ -181,7 +181,7 @@ it('throws GatewayException when no transaction id can be resolved for the statu
 });
 
 it('maps every documented Status value', function (string $file, PaymentStatus $expected) {
-    Http::fake([MYPAY_STATUS => Http::response(fixture("wallet/mypay/status_{$file}.json"))]);
+    Http::fake([MYPAY_STATUS => Http::response(jsonFixture("wallet/mypay/status_{$file}.json"))]);
 
     $result = mypay()->verify('ORDER-MYPAY-1', Money::rupees(110), ['provider_reference' => MYPAY_MTID]);
 
@@ -202,7 +202,7 @@ it('maps every documented Status value', function (string $file, PaymentStatus $
 ]);
 
 it('returns NOT_FOUND on the HTTP 400 "Order Not Found" envelope', function () {
-    Http::fake([MYPAY_STATUS => Http::response(fixture('wallet/mypay/status_not_found.json'), 400)]);
+    Http::fake([MYPAY_STATUS => Http::response(jsonFixture('wallet/mypay/status_not_found.json'), 400)]);
 
     $result = mypay()->verify('ORDER-MYPAY-1', Money::rupees(110), ['provider_reference' => MYPAY_MTID]);
 
@@ -229,8 +229,8 @@ it('throws GatewayException on other status-API errors and on non-JSON responses
 
 it('carries the MerchantTransactionId from initiate through the manager into verify', function () {
     Http::fake([
-        MYPAY_INITIATE => Http::response(fixture('wallet/mypay/initiate_success.json')),
-        MYPAY_STATUS => Http::response(fixture('wallet/mypay/status_success.json')),
+        MYPAY_INITIATE => Http::response(jsonFixture('wallet/mypay/initiate_success.json')),
+        MYPAY_STATUS => Http::response(jsonFixture('wallet/mypay/status_success.json')),
     ]);
     mypay();
     $manager = app(EPayManager::class);

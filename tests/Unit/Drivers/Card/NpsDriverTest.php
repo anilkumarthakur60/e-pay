@@ -45,7 +45,7 @@ function npsDriverSign(NpsDriver $driver, array $fields): string
 
 function npsStatus(string $status): array
 {
-    $fx = fixture('card/nps/check_status_success.json');
+    $fx = jsonFixture('card/nps/check_status_success.json');
     $fx['data']['Status'] = $status;
 
     return $fx;
@@ -95,7 +95,7 @@ it('throws ConfigurationException when api credentials are missing', function ()
 // ------------------------------------------------------------------ initiate
 
 it('fetches a ProcessId then builds a signed POST to the gateway', function () {
-    Http::fake(['apisandbox.nepalpayment.com/GetProcessId' => Http::response(fixture('card/nps/get_process_id.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/GetProcessId' => Http::response(jsonFixture('card/nps/get_process_id.json'))]);
 
     $redirect = nps()->initiate(new PaymentRequest(
         amount: Money::rupees(100),
@@ -136,7 +136,7 @@ it('fetches a ProcessId then builds a signed POST to the gateway', function () {
 });
 
 it('omits InstrumentCode when not requested', function () {
-    Http::fake(['apisandbox.nepalpayment.com/*' => Http::response(fixture('card/nps/get_process_id.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/*' => Http::response(jsonFixture('card/nps/get_process_id.json'))]);
     $f = nps()->initiate(PaymentRequest::make(Money::rupees(10), 'ORDER-2'))->fields;
 
     expect($f)->not->toHaveKey('InstrumentCode')
@@ -144,7 +144,7 @@ it('omits InstrumentCode when not requested', function () {
 });
 
 it('throws GatewayException when GetProcessId returns an error code', function () {
-    Http::fake(['apisandbox.nepalpayment.com/*' => Http::response(fixture('card/nps/get_process_id_error.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/*' => Http::response(jsonFixture('card/nps/get_process_id_error.json'))]);
     nps()->initiate(PaymentRequest::make(Money::rupees(10), 'ORDER-3'));
 })->throws(GatewayException::class, 'Invalid signature');
 
@@ -154,7 +154,7 @@ it('throws GatewayException on HTTP failure', function () {
 })->throws(GatewayException::class, 'Unauthorized');
 
 it('uses live endpoints in live mode', function () {
-    Http::fake(['api.nepalpayment.com/*' => Http::response(fixture('card/nps/get_process_id.json'))]);
+    Http::fake(['api.nepalpayment.com/*' => Http::response(jsonFixture('card/nps/get_process_id.json'))]);
     $redirect = nps(['mode' => 'live'])->initiate(PaymentRequest::make(Money::rupees(10), 'ORDER-4'));
 
     expect($redirect->url)->toBe('https://gateway.nepalpayment.com/Payment/Index');
@@ -178,7 +178,7 @@ it('treats the unsigned return GET as a pending, unverified result', function ()
 // ------------------------------------------------------------------ verify
 
 it('verifies through CheckTransactionStatus', function () {
-    Http::fake(['apisandbox.nepalpayment.com/CheckTransactionStatus' => Http::response(fixture('card/nps/check_status_success.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/CheckTransactionStatus' => Http::response(jsonFixture('card/nps/check_status_success.json'))]);
 
     $result = nps()->verify('ORDER-1', Money::rupees(100));
 
@@ -219,7 +219,7 @@ it('maps every NPS status', function (string $native, PaymentStatus $expected) {
 ]);
 
 it('throws AmountMismatchException when the paid amount differs', function () {
-    Http::fake(['apisandbox.nepalpayment.com/*' => Http::response(fixture('card/nps/check_status_success.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/*' => Http::response(jsonFixture('card/nps/check_status_success.json'))]);
     nps()->verify('ORDER-1', Money::rupees(250));
 })->throws(AmountMismatchException::class);
 
@@ -231,7 +231,7 @@ it('does not assert the amount for non-completed statuses', function () {
 // ------------------------------------------------------------------ instruments / service charge
 
 it('lists payment instruments', function () {
-    Http::fake(['apisandbox.nepalpayment.com/GetPaymentInstrumentDetails' => Http::response(fixture('card/nps/instruments.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/GetPaymentInstrumentDetails' => Http::response(jsonFixture('card/nps/instruments.json'))]);
 
     $list = nps()->instruments();
 
@@ -251,7 +251,7 @@ it('lists payment instruments', function () {
 });
 
 it('fetches the service charge for an amount and instrument', function () {
-    Http::fake(['apisandbox.nepalpayment.com/GetServiceCharge' => Http::response(fixture('card/nps/service_charge.json'))]);
+    Http::fake(['apisandbox.nepalpayment.com/GetServiceCharge' => Http::response(jsonFixture('card/nps/service_charge.json'))]);
 
     $fee = nps()->serviceCharge(Money::rupees(100), 'VISA');
 

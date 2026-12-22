@@ -47,7 +47,7 @@ function csRequest(): PaymentRequest
 
 function csCallback(array $overrides = [], string $secret = CS_SECRET): array
 {
-    $payload = array_merge(fixture('card/cybersource/callback_accept.json'), $overrides);
+    $payload = array_merge(jsonFixture('card/cybersource/callback_accept.json'), $overrides);
     $payload['signature'] = (new CybersourceSigner($secret))->sign($payload);
 
     return $payload;
@@ -162,7 +162,7 @@ it('uses the live hosted checkout URL in live mode', function () {
 // ------------------------------------------------------------------ callback
 
 it('accepts a correctly signed ACCEPT callback as a verified completed payment', function () {
-    $payload = fixture('card/cybersource/callback_accept.json');
+    $payload = jsonFixture('card/cybersource/callback_accept.json');
     $result = cybersource()->handleCallback($payload);
 
     expect($result->status)->toBe(PaymentStatus::Completed)
@@ -181,7 +181,7 @@ it('accepts a correctly signed ACCEPT callback as a verified completed payment',
 });
 
 it('rejects a tampered callback', function () {
-    $payload = fixture('card/cybersource/callback_accept.json');
+    $payload = jsonFixture('card/cybersource/callback_accept.json');
     $payload['auth_amount'] = '1.00';
 
     cybersource()->handleCallback($payload);
@@ -192,7 +192,7 @@ it('rejects a callback signed with another secret', function () {
 })->throws(InvalidSignatureException::class);
 
 it('rejects a callback without a signature', function () {
-    $payload = fixture('card/cybersource/callback_accept.json');
+    $payload = jsonFixture('card/cybersource/callback_accept.json');
     unset($payload['signature']);
     cybersource()->handleCallback($payload);
 })->throws(InvalidSignatureException::class);
@@ -228,7 +228,7 @@ it('extracts the merchant reference from a callback', function () {
 // ------------------------------------------------------------------ verify via signed callback
 
 it('verifies from the signed callback in context', function () {
-    $result = cybersource()->verify('ORDER-1', Money::rupees(100), ['callback' => fixture('card/cybersource/callback_accept.json')]);
+    $result = cybersource()->verify('ORDER-1', Money::rupees(100), ['callback' => jsonFixture('card/cybersource/callback_accept.json')]);
 
     expect($result->status)->toBe(PaymentStatus::Completed)
         ->and($result->verified)->toBeTrue()
@@ -237,7 +237,7 @@ it('verifies from the signed callback in context', function () {
 });
 
 it('throws AmountMismatchException when the signed callback amount differs', function () {
-    cybersource()->verify('ORDER-1', Money::rupees(999), ['callback' => fixture('card/cybersource/callback_accept.json')]);
+    cybersource()->verify('ORDER-1', Money::rupees(999), ['callback' => jsonFixture('card/cybersource/callback_accept.json')]);
 })->throws(AmountMismatchException::class);
 
 it('does not assert the amount on a non-completed callback', function () {
@@ -265,7 +265,7 @@ function cybersourceRest(array $extra = []): CybersourceDriver
 }
 
 it('verifies through the Transaction Search REST API with HTTP-signature auth', function () {
-    Http::fake(['apitest.cybersource.com/tss/v2/searches' => Http::response(fixture('card/cybersource/tss_search_found.json'))]);
+    Http::fake(['apitest.cybersource.com/tss/v2/searches' => Http::response(jsonFixture('card/cybersource/tss_search_found.json'))]);
 
     $result = cybersourceRest()->verify('ORDER-1', Money::rupees(100));
 
@@ -308,35 +308,35 @@ it('verifies through the Transaction Search REST API with HTTP-signature auth', 
 
 it('prefers the signed callback over REST when both are available', function () {
     Http::fake();
-    $result = cybersourceRest()->verify('ORDER-1', Money::rupees(100), ['callback' => fixture('card/cybersource/callback_accept.json')]);
+    $result = cybersourceRest()->verify('ORDER-1', Money::rupees(100), ['callback' => jsonFixture('card/cybersource/callback_accept.json')]);
     expect($result->meta['source'])->toBe('callback');
     Http::assertNothingSent();
 });
 
 it('falls back to REST when the callback in context is tampered', function () {
-    Http::fake(['apitest.cybersource.com/*' => Http::response(fixture('card/cybersource/tss_search_found.json'))]);
+    Http::fake(['apitest.cybersource.com/*' => Http::response(jsonFixture('card/cybersource/tss_search_found.json'))]);
     $result = cybersourceRest()->verify('ORDER-1', null, ['callback' => csCallback(secret: 'other')]);
     expect($result->meta['source'])->toBe('rest')->and($result->status)->toBe(PaymentStatus::Completed);
 });
 
 it('throws AmountMismatchException when REST reports a different amount', function () {
-    Http::fake(['apitest.cybersource.com/*' => Http::response(fixture('card/cybersource/tss_search_found.json'))]);
+    Http::fake(['apitest.cybersource.com/*' => Http::response(jsonFixture('card/cybersource/tss_search_found.json'))]);
     cybersourceRest()->verify('ORDER-1', Money::rupees(250));
 })->throws(AmountMismatchException::class);
 
 it('returns NotFound when REST search has no summaries', function () {
-    Http::fake(['apitest.cybersource.com/*' => Http::response(fixture('card/cybersource/tss_search_empty.json'))]);
+    Http::fake(['apitest.cybersource.com/*' => Http::response(jsonFixture('card/cybersource/tss_search_empty.json'))]);
     $result = cybersourceRest()->verify('ORDER-404');
     expect($result->status)->toBe(PaymentStatus::NotFound)->and($result->verified)->toBeTrue();
 });
 
 it('maps a voided sale to Cancelled', function () {
-    Http::fake(['apitest.cybersource.com/*' => Http::response(fixture('card/cybersource/tss_search_voided.json'))]);
+    Http::fake(['apitest.cybersource.com/*' => Http::response(jsonFixture('card/cybersource/tss_search_voided.json'))]);
     expect(cybersourceRest()->verify('ORDER-1')->status)->toBe(PaymentStatus::Cancelled);
 });
 
 it('maps REST reason codes', function (string $reasonCode, string $rFlag, PaymentStatus $expected) {
-    $fx = fixture('card/cybersource/tss_search_found.json');
+    $fx = jsonFixture('card/cybersource/tss_search_found.json');
     $fx['_embedded']['transactionSummaries'][0]['applicationInformation']['reasonCode'] = $reasonCode;
     $fx['_embedded']['transactionSummaries'][0]['applicationInformation']['rFlag'] = $rFlag;
     $fx['_embedded']['transactionSummaries'][0]['applicationInformation']['rCode'] = $reasonCode === '100' ? '1' : '0';
@@ -357,13 +357,13 @@ it('throws GatewayException on a REST error response', function () {
 })->throws(GatewayException::class, 'Authentication Failed');
 
 it('uses the live REST host in live mode', function () {
-    Http::fake(['api.cybersource.com/*' => Http::response(fixture('card/cybersource/tss_search_found.json'))]);
+    Http::fake(['api.cybersource.com/*' => Http::response(jsonFixture('card/cybersource/tss_search_found.json'))]);
     cybersourceRest(['mode' => 'live'])->verify('ORDER-1');
     Http::assertSent(fn ($r) => $r->url() === 'https://api.cybersource.com/tss/v2/searches' && $r->header('Host')[0] === 'api.cybersource.com');
 });
 
 it('status() delegates to verify without amount assertion', function () {
-    Http::fake(['apitest.cybersource.com/*' => Http::response(fixture('card/cybersource/tss_search_found.json'))]);
+    Http::fake(['apitest.cybersource.com/*' => Http::response(jsonFixture('card/cybersource/tss_search_found.json'))]);
     expect(cybersourceRest()->status('ORDER-1')->status)->toBe(PaymentStatus::Completed);
 });
 
@@ -415,14 +415,14 @@ it('derives card_type_name from the req_card_type code', function () {
 });
 
 it('verifies from a signed webhook payload in context', function () {
-    $result = cybersource()->verify('ORDER-1', Money::rupees(100), ['webhook' => fixture('card/cybersource/callback_accept.json')]);
+    $result = cybersource()->verify('ORDER-1', Money::rupees(100), ['webhook' => jsonFixture('card/cybersource/callback_accept.json')]);
     expect($result->status)->toBe(PaymentStatus::Completed)->and($result->meta['source'])->toBe('webhook');
 });
 
 // ------------------------------------------------------------------ REST: JWT auth
 
 it('authenticates REST calls with a shared-secret JWT when rest_auth=jwt', function () {
-    Http::fake(['apitest.cybersource.com/tss/v2/searches' => Http::response(fixture('card/cybersource/tss_search_found.json'))]);
+    Http::fake(['apitest.cybersource.com/tss/v2/searches' => Http::response(jsonFixture('card/cybersource/tss_search_found.json'))]);
 
     cybersourceRest(['rest_auth' => 'jwt'])->verify('ORDER-1');
 
@@ -458,7 +458,7 @@ it('authenticates REST calls with a shared-secret JWT when rest_auth=jwt', funct
 // ------------------------------------------------------------------ REST: refunds
 
 it('refunds a sale through POST /pts/v2/payments/{id}/refunds', function () {
-    Http::fake(['apitest.cybersource.com/pts/v2/payments/7390000000000000000001/refunds' => Http::response(fixture('card/cybersource/refund_pending.json'), 201)]);
+    Http::fake(['apitest.cybersource.com/pts/v2/payments/7390000000000000000001/refunds' => Http::response(jsonFixture('card/cybersource/refund_pending.json'), 201)]);
 
     $result = cybersourceRest()->refund(new RefundRequest('ORDER-1', '7390000000000000000001', Money::rupees(100)));
 
@@ -478,8 +478,8 @@ it('refunds a sale through POST /pts/v2/payments/{id}/refunds', function () {
 
 it('looks up the payment id and amount for a full refund by reference', function () {
     Http::fake([
-        'apitest.cybersource.com/tss/v2/searches' => Http::response(fixture('card/cybersource/tss_search_found.json')),
-        'apitest.cybersource.com/pts/v2/payments/*' => Http::response(fixture('card/cybersource/refund_pending.json'), 201),
+        'apitest.cybersource.com/tss/v2/searches' => Http::response(jsonFixture('card/cybersource/tss_search_found.json')),
+        'apitest.cybersource.com/pts/v2/payments/*' => Http::response(jsonFixture('card/cybersource/refund_pending.json'), 201),
     ]);
 
     $result = cybersourceRest()->refund(new RefundRequest('ORDER-1'));
@@ -490,7 +490,7 @@ it('looks up the payment id and amount for a full refund by reference', function
 });
 
 it('returns an unsuccessful RefundResult when Cybersource declines the refund', function () {
-    Http::fake(['apitest.cybersource.com/pts/v2/payments/*' => Http::response(fixture('card/cybersource/refund_declined.json'), 201)]);
+    Http::fake(['apitest.cybersource.com/pts/v2/payments/*' => Http::response(jsonFixture('card/cybersource/refund_declined.json'), 201)]);
 
     $result = cybersourceRest()->refund(new RefundRequest('ORDER-1', '7390000000000000000001', Money::rupees(50)));
 
@@ -508,7 +508,7 @@ it('refuses to refund without REST credentials or a completed payment', function
     expect(fn () => cybersource()->refund(new RefundRequest('ORDER-1', 'x', Money::rupees(1))))
         ->toThrow(GatewayException::class, 'require merchant_id');
 
-    Http::fake(['apitest.cybersource.com/tss/v2/searches' => Http::response(fixture('card/cybersource/tss_search_empty.json'))]);
+    Http::fake(['apitest.cybersource.com/tss/v2/searches' => Http::response(jsonFixture('card/cybersource/tss_search_empty.json'))]);
     expect(fn () => cybersourceRest()->refund(new RefundRequest('ORDER-404')))
         ->toThrow(GatewayException::class, 'no completed payment');
 });

@@ -45,7 +45,7 @@ it('throws ConfigurationException when credentials are missing', function () {
 })->throws(ConfigurationException::class, 'password');
 
 it('initiates and returns the redirection URL', function () {
-    Http::fake([PP_INITIATE => Http::response(fixture('wallet/prabhupay/initiate_success.json'))]);
+    Http::fake([PP_INITIATE => Http::response(jsonFixture('wallet/prabhupay/initiate_success.json'))]);
 
     $redirect = prabhupay()->initiate(ppRequest());
 
@@ -65,7 +65,7 @@ it('initiates and returns the redirection URL', function () {
 });
 
 it('falls back to a single line item from the description', function () {
-    Http::fake([PP_INITIATE => Http::response(fixture('wallet/prabhupay/initiate_success.json'))]);
+    Http::fake([PP_INITIATE => Http::response(jsonFixture('wallet/prabhupay/initiate_success.json'))]);
 
     prabhupay()->initiate(PaymentRequest::make(Money::rupees(50), 'ORDER-PP-2'));
 
@@ -73,7 +73,7 @@ it('falls back to a single line item from the description', function () {
 });
 
 it('uses live endpoints in live mode', function () {
-    Http::fake(['https://api.prabhupay.com/api/EPayment/Initiate' => Http::response(fixture('wallet/prabhupay/initiate_success.json'))]);
+    Http::fake(['https://api.prabhupay.com/api/EPayment/Initiate' => Http::response(jsonFixture('wallet/prabhupay/initiate_success.json'))]);
 
     prabhupay(['mode' => 'live'])->initiate(ppRequest());
 
@@ -81,7 +81,7 @@ it('uses live endpoints in live mode', function () {
 });
 
 it('throws GatewayException on an initiate error', function () {
-    Http::fake([PP_INITIATE => Http::response(fixture('wallet/prabhupay/initiate_error.json'))]);
+    Http::fake([PP_INITIATE => Http::response(jsonFixture('wallet/prabhupay/initiate_error.json'))]);
 
     try {
         prabhupay()->initiate(ppRequest());
@@ -92,7 +92,7 @@ it('throws GatewayException on an initiate error', function () {
 });
 
 it('parses the return callback as an unverified hint', function () {
-    $payload = fixture('wallet/prabhupay/callback_success.json');
+    $payload = jsonFixture('wallet/prabhupay/callback_success.json');
 
     $result = prabhupay()->handleCallback($payload);
 
@@ -105,7 +105,7 @@ it('parses the return callback as an unverified hint', function () {
 });
 
 it('verifies with CheckStatus', function () {
-    Http::fake([PP_STATUS => Http::response(fixture('wallet/prabhupay/checkstatus_success.json'))]);
+    Http::fake([PP_STATUS => Http::response(jsonFixture('wallet/prabhupay/checkstatus_success.json'))]);
 
     $result = prabhupay()->verify('ORDER-PP-1', Money::rupees(110));
 
@@ -120,7 +120,7 @@ it('verifies with CheckStatus', function () {
 });
 
 it('maps every native status', function (string $file, PaymentStatus $expected) {
-    Http::fake([PP_STATUS => Http::response(fixture("wallet/prabhupay/checkstatus_{$file}.json"))]);
+    Http::fake([PP_STATUS => Http::response(jsonFixture("wallet/prabhupay/checkstatus_{$file}.json"))]);
 
     $result = prabhupay()->verify('ORDER-PP-1', Money::rupees(110));
 
@@ -135,7 +135,7 @@ it('maps every native status', function (string $file, PaymentStatus $expected) 
 ]);
 
 it('throws AmountMismatchException when the paid amount differs', function () {
-    Http::fake([PP_STATUS => Http::response(fixture('wallet/prabhupay/checkstatus_success.json'))]);
+    Http::fake([PP_STATUS => Http::response(jsonFixture('wallet/prabhupay/checkstatus_success.json'))]);
 
     prabhupay()->verify('ORDER-PP-1', Money::rupees(999));
 })->throws(AmountMismatchException::class);

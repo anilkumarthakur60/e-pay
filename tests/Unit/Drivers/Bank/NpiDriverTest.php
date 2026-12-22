@@ -90,7 +90,7 @@ it('throws ConfigurationException for missing credentials', function () {
 });
 
 it('initiate posts a signed init request and redirects to the returned paymentUrl', function () {
-    Http::fake([NPI_INIT => Http::response(fixture('bank/npi/init_success.json'))]);
+    Http::fake([NPI_INIT => Http::response(jsonFixture('bank/npi/init_success.json'))]);
 
     $redirect = npi()->initiate(new PaymentRequest(Money::rupees(100), 'ORDER-1', 'Order one'));
 
@@ -115,14 +115,14 @@ it('initiate posts a signed init request and redirects to the returned paymentUr
 });
 
 it('initiate throws GatewayException when no paymentUrl comes back', function () {
-    Http::fake([NPI_INIT => Http::response(fixture('bank/npi/init_failed.json'), 400)]);
+    Http::fake([NPI_INIT => Http::response(jsonFixture('bank/npi/init_failed.json'), 400)]);
 
     expect(fn () => npi()->initiate(PaymentRequest::make(Money::rupees(100), 'ORDER-1')))
         ->toThrow(GatewayException::class, 'Invalid token');
 });
 
 it('uses live endpoints in live mode', function () {
-    Http::fake(['https://npi.connectips.com/api/v1/payment/init' => Http::response(fixture('bank/npi/init_success.json'))]);
+    Http::fake(['https://npi.connectips.com/api/v1/payment/init' => Http::response(jsonFixture('bank/npi/init_success.json'))]);
 
     npi(['mode' => 'live'])->initiate(PaymentRequest::make(Money::rupees(100), 'ORDER-1'));
 
@@ -145,7 +145,7 @@ it('handles the return callback as provisional', function () {
 });
 
 it('verify posts a signed status request and maps each native status', function (string $fixture, PaymentStatus $expected) {
-    Http::fake([NPI_STATUS => Http::response(fixture("bank/npi/{$fixture}.json"))]);
+    Http::fake([NPI_STATUS => Http::response(jsonFixture("bank/npi/{$fixture}.json"))]);
 
     $result = npi()->verify('ORDER-1', Money::rupees(100));
 
@@ -166,13 +166,13 @@ it('verify posts a signed status request and maps each native status', function 
 ]);
 
 it('throws AmountMismatchException on a wrong expected amount', function () {
-    Http::fake([NPI_STATUS => Http::response(fixture('bank/npi/status_success.json'))]);
+    Http::fake([NPI_STATUS => Http::response(jsonFixture('bank/npi/status_success.json'))]);
 
     npi()->verify('ORDER-1', Money::rupees(999));
 })->throws(AmountMismatchException::class);
 
 it('accepts a webhook signed in the header over the raw body', function () {
-    $payload = fixture('bank/npi/webhook_success.json');
+    $payload = jsonFixture('bank/npi/webhook_success.json');
     $raw = json_encode($payload, JSON_THROW_ON_ERROR);
     $request = webhookRequest($payload, nchlSign($raw));
 
@@ -188,7 +188,7 @@ it('accepts a webhook signed in the header over the raw body', function () {
 });
 
 it('accepts a webhook signed in the body over the canonical string', function () {
-    $payload = fixture('bank/npi/webhook_success.json');
+    $payload = jsonFixture('bank/npi/webhook_success.json');
     $payload['signature'] = nchlSign(NpiDriver::webhookMessage($payload));
 
     expect(NpiDriver::webhookMessage($payload))->toBe('MERCHANTID=123,APPID=MER-123-APP-1,REFERENCEID=ORDER-1,TXNAMT=10000,STATUS=SUCCESS')
@@ -196,7 +196,7 @@ it('accepts a webhook signed in the body over the canonical string', function ()
 });
 
 it('rejects a webhook with a tampered body, a bad signature or no signature', function () {
-    $payload = fixture('bank/npi/webhook_success.json');
+    $payload = jsonFixture('bank/npi/webhook_success.json');
     $sig = nchlSign(json_encode($payload, JSON_THROW_ON_ERROR));
     $driver = npi();
 
@@ -212,7 +212,7 @@ it('rejects a webhook with a tampered body, a bad signature or no signature', fu
 });
 
 it('treats every webhook as unsigned when nchl_public_cert is not configured', function () {
-    $payload = fixture('bank/npi/webhook_success.json');
+    $payload = jsonFixture('bank/npi/webhook_success.json');
     $request = webhookRequest($payload, nchlSign(json_encode($payload, JSON_THROW_ON_ERROR)));
 
     $driver = npi(['nchl_public_cert' => null]);
@@ -228,7 +228,7 @@ it('throws ConfigurationException when nchl_public_cert points to a missing file
 });
 
 it('honours a custom webhook signature header name', function () {
-    $payload = fixture('bank/npi/webhook_success.json');
+    $payload = jsonFixture('bank/npi/webhook_success.json');
     $raw = json_encode($payload, JSON_THROW_ON_ERROR);
 
     $driver = npi(['webhook_signature_header' => 'X-Custom-Sig']);

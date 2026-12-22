@@ -164,7 +164,7 @@ it('maps callback statuses', function (array $overrides, PaymentStatus $expected
 ]);
 
 it('verify calls verificationMerchant with BID/UID from the callback and a correct DV', function () {
-    Http::fake([FONEPAY_VERIFY.'*' => Http::response(fixture('bank/fonepay/verify_success.json'))]);
+    Http::fake([FONEPAY_VERIFY.'*' => Http::response(jsonFixture('bank/fonepay/verify_success.json'))]);
 
     $result = fonepay()->verify('TEST-1', Money::rupees(100), ['callback' => signedCallback()]);
 
@@ -186,7 +186,7 @@ it('verify calls verificationMerchant with BID/UID from the callback and a corre
 });
 
 it('verify accepts bid / uid / amount passed directly in context', function () {
-    Http::fake([FONEPAY_VERIFY.'*' => Http::response(fixture('bank/fonepay/verify_success.json'))]);
+    Http::fake([FONEPAY_VERIFY.'*' => Http::response(jsonFixture('bank/fonepay/verify_success.json'))]);
 
     $result = fonepay()->verify('TEST-1', null, ['bid' => 'NBQM', 'provider_reference' => '123456789', 'amount' => 10000]);
 
@@ -195,7 +195,7 @@ it('verify accepts bid / uid / amount passed directly in context', function () {
 });
 
 it('maps each verification response', function (string $fixture, PaymentStatus $expected) {
-    Http::fake([FONEPAY_VERIFY.'*' => Http::response(fixture("bank/fonepay/{$fixture}.json"))]);
+    Http::fake([FONEPAY_VERIFY.'*' => Http::response(jsonFixture("bank/fonepay/{$fixture}.json"))]);
 
     $result = fonepay()->verify('TEST-1', Money::rupees(100), ['callback' => signedCallback()]);
 
@@ -227,7 +227,7 @@ it('returns ambiguous when the verification response has no success flag', funct
 });
 
 it('throws AmountMismatchException when the verified amount differs from the expected amount', function () {
-    Http::fake([FONEPAY_VERIFY.'*' => Http::response(fixture('bank/fonepay/verify_success.json'))]);
+    Http::fake([FONEPAY_VERIFY.'*' => Http::response(jsonFixture('bank/fonepay/verify_success.json'))]);
 
     fonepay()->verify('TEST-1', Money::rupees(999), ['callback' => signedCallback()]);
 })->throws(AmountMismatchException::class);
@@ -254,7 +254,7 @@ function fonepayQr(): FonepayDriver
 }
 
 it('generateQr posts the documented body with an HMAC over "AMOUNT,PRN,MERCHANT-CODE,REMARKS1,REMARKS2"', function () {
-    Http::fake([FONEPAY_QR => Http::response(fixture('bank/fonepay/qr_generate.json'))]);
+    Http::fake([FONEPAY_QR => Http::response(jsonFixture('bank/fonepay/qr_generate.json'))]);
 
     $qr = fonepayQr()->generateQr(new PaymentRequest(Money::rupees(14), 'TEST-1', 'test1', meta: ['remarks2' => 'test2']));
 
@@ -279,14 +279,14 @@ it('generateQr posts the documented body with an HMAC over "AMOUNT,PRN,MERCHANT-
 });
 
 it('generateQr throws GatewayException on the documented 406 error body or without QR credentials', function () {
-    Http::fake([FONEPAY_QR => Http::response(fixture('bank/fonepay/qr_error.json'), 406)]);
+    Http::fake([FONEPAY_QR => Http::response(jsonFixture('bank/fonepay/qr_error.json'), 406)]);
 
     expect(fn () => fonepayQr()->generateQr(PaymentRequest::make(Money::rupees(14), 'TEST-1')))->toThrow(GatewayException::class, 'Data Validation Failed')
         ->and(fn () => fonepay(['qr_username' => null, 'qr_password' => null])->generateQr(PaymentRequest::make(Money::rupees(14), 'TEST-1')))->toThrow(GatewayException::class, 'qr_username');
 });
 
 it('qrStatus signs "PRN,MERCHANT-CODE" and maps paymentStatus', function (string $fixture, PaymentStatus $expected) {
-    Http::fake([FONEPAY_QR_STATUS => Http::response(fixture("bank/fonepay/{$fixture}.json"))]);
+    Http::fake([FONEPAY_QR_STATUS => Http::response(jsonFixture("bank/fonepay/{$fixture}.json"))]);
 
     $result = fonepayQr()->qrStatus('TEST-1', Money::rupees(14));
 
@@ -306,7 +306,7 @@ it('qrStatus signs "PRN,MERCHANT-CODE" and maps paymentStatus', function (string
 ]);
 
 it('verify falls back to the QR status API when there is no callback data and QR is configured', function () {
-    Http::fake([FONEPAY_QR_STATUS => Http::response(fixture('bank/fonepay/qr_status_success.json'))]);
+    Http::fake([FONEPAY_QR_STATUS => Http::response(jsonFixture('bank/fonepay/qr_status_success.json'))]);
 
     $result = fonepayQr()->verify('TEST-1', Money::rupees(14));
 

@@ -134,7 +134,7 @@ it('extracts the reference from the callback and returns a provisional pending r
 });
 
 it('verify posts validatetxn with Basic auth and a token that round-trips', function () {
-    Http::fake([CIPS_VALIDATE => Http::response(fixture('bank/connectips/validate_success.json'))]);
+    Http::fake([CIPS_VALIDATE => Http::response(jsonFixture('bank/connectips/validate_success.json'))]);
 
     $result = connectIps()->verify('ORDER-1', Money::rupees(100));
 
@@ -162,7 +162,7 @@ it('verify posts validatetxn with Basic auth and a token that round-trips', func
 });
 
 it('maps each native validatetxn status', function (string $fixture, PaymentStatus $expected) {
-    Http::fake([CIPS_VALIDATE => Http::response(fixture("bank/connectips/{$fixture}.json"))]);
+    Http::fake([CIPS_VALIDATE => Http::response(jsonFixture("bank/connectips/{$fixture}.json"))]);
 
     $result = connectIps()->verify('ORDER-1', Money::rupees(100));
 
@@ -175,7 +175,7 @@ it('maps each native validatetxn status', function (string $fixture, PaymentStat
 ]);
 
 it('reads the amount from the official txnAmt field even when it is formatted with decimals', function () {
-    Http::fake([CIPS_VALIDATE => Http::response(fixture('bank/connectips/txn_detail.json'))]);
+    Http::fake([CIPS_VALIDATE => Http::response(jsonFixture('bank/connectips/txn_detail.json'))]);
 
     $result = connectIps()->verify('ORDER-1', Money::rupees(100));
 
@@ -183,13 +183,13 @@ it('reads the amount from the official txnAmt field even when it is formatted wi
 });
 
 it('throws AmountMismatchException when the provider reports a different amount', function () {
-    Http::fake([CIPS_VALIDATE => Http::response(fixture('bank/connectips/validate_success.json'))]);
+    Http::fake([CIPS_VALIDATE => Http::response(jsonFixture('bank/connectips/validate_success.json'))]);
 
     connectIps()->verify('ORDER-1', Money::rupees(999));
 })->throws(AmountMismatchException::class);
 
 it('takes the amount from context when no expected amount is given', function () {
-    Http::fake([CIPS_VALIDATE => Http::response(fixture('bank/connectips/validate_success.json'))]);
+    Http::fake([CIPS_VALIDATE => Http::response(jsonFixture('bank/connectips/validate_success.json'))]);
 
     $byPaisa = connectIps()->verify('ORDER-1', null, ['amount' => 10000]);
     $byCallback = connectIps()->verify('ORDER-1', null, ['callback' => ['TXNID' => 'ORDER-1', 'TXNAMT' => '10000']]);
@@ -207,7 +207,7 @@ it('refuses to validate without an amount because connectIPS requires txnAmt', f
 });
 
 it('status() delegates to verify() and therefore also needs the amount', function () {
-    Http::fake([CIPS_VALIDATE => Http::response(fixture('bank/connectips/validate_success.json'))]);
+    Http::fake([CIPS_VALIDATE => Http::response(jsonFixture('bank/connectips/validate_success.json'))]);
 
     expect(connectIps()->status('ORDER-1', ['amount' => 10000])->status)->toBe(PaymentStatus::Completed);
 });
@@ -219,7 +219,7 @@ it('throws GatewayException on a non-JSON or HTTP error response without a statu
 });
 
 it('transactionDetail calls gettxndetail with the same signed body', function () {
-    Http::fake([CIPS_DETAIL => Http::response(fixture('bank/connectips/txn_detail.json'))]);
+    Http::fake([CIPS_DETAIL => Http::response(jsonFixture('bank/connectips/txn_detail.json'))]);
 
     $detail = connectIps()->transactionDetail('ORDER-1', 10000);
 

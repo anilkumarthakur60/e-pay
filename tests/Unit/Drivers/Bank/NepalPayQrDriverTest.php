@@ -82,7 +82,7 @@ function npqrWebhook(array $payload, ?string $user = 'nchl', ?string $pass = 'ho
 
 function signedNpqrWebhook(array $overrides = []): array
 {
-    $payload = array_merge(fixture('bank/nepalpayqr/webhook_success.json'), $overrides);
+    $payload = array_merge(jsonFixture('bank/nepalpayqr/webhook_success.json'), $overrides);
     $payload['signature'] = npqrNchlSign(NepalPayQrDriver::webhookMessage($payload));
 
     return $payload;
@@ -108,7 +108,7 @@ it('throws ConfigurationException listing the missing NPI merchant keys', functi
 });
 
 it('generateQr posts the official generateQR body with Basic auth and a token over the ", "-joined string', function () {
-    Http::fake([NPQR_GENERATE => Http::response(fixture('bank/nepalpayqr/qr_generate.json'))]);
+    Http::fake([NPQR_GENERATE => Http::response(jsonFixture('bank/nepalpayqr/qr_generate.json'))]);
 
     $qr = nepalPayQr()->generateQr(new PaymentRequest(Money::rupees('250.75'), 'ORDER-1', 'Table 4'));
 
@@ -147,7 +147,7 @@ it('generateQr posts the official generateQR body with Basic auth and a token ov
 });
 
 it('generateQr returns no image when qrImage=false and the API sends only the string', function () {
-    Http::fake([NPQR_GENERATE => Http::response(fixture('bank/nepalpayqr/qr_generate_string_only.json'))]);
+    Http::fake([NPQR_GENERATE => Http::response(jsonFixture('bank/nepalpayqr/qr_generate_string_only.json'))]);
 
     $qr = nepalPayQr(['qr_image' => false])->generateQr(PaymentRequest::make(Money::rupees(10), 'ORDER-1'));
 
@@ -156,7 +156,7 @@ it('generateQr returns no image when qrImage=false and the API sends only the st
 });
 
 it('generateQr throws GatewayException on the documented error bodies', function (string $fixture, int $http, string $contains) {
-    Http::fake([NPQR_GENERATE => Http::response(fixture("bank/nepalpayqr/{$fixture}.json"), $http)]);
+    Http::fake([NPQR_GENERATE => Http::response(jsonFixture("bank/nepalpayqr/{$fixture}.json"), $http)]);
 
     expect(fn () => nepalPayQr()->generateQr(PaymentRequest::make(Money::rupees(10), 'ORDER-1')))
         ->toThrow(GatewayException::class, $contains);
@@ -174,7 +174,7 @@ it('rejects a reference longer than the 25-character billNumber limit', function
 });
 
 it('initiate issues the QR and redirects to the app qr_page_url with ?reference=', function () {
-    Http::fake([NPQR_GENERATE => Http::response(fixture('bank/nepalpayqr/qr_generate.json'))]);
+    Http::fake([NPQR_GENERATE => Http::response(jsonFixture('bank/nepalpayqr/qr_generate.json'))]);
 
     $redirect = nepalPayQr(['qr_page_url' => 'https://shop.test/qr?lang=np'])->initiate(PaymentRequest::make(Money::rupees(10), 'ORDER-1'));
 
@@ -187,14 +187,14 @@ it('initiate issues the QR and redirects to the app qr_page_url with ?reference=
 });
 
 it('initiate throws ConfigurationException without qr_page_url', function () {
-    Http::fake([NPQR_GENERATE => Http::response(fixture('bank/nepalpayqr/qr_generate.json'))]);
+    Http::fake([NPQR_GENERATE => Http::response(jsonFixture('bank/nepalpayqr/qr_generate.json'))]);
 
     expect(fn () => nepalPayQr(['qr_page_url' => null])->initiate(PaymentRequest::make(Money::rupees(10), 'ORDER-1')))
         ->toThrow(ConfigurationException::class, 'qr_page_url');
 });
 
 it('uses live endpoints in live mode', function () {
-    Http::fake(['https://connectips.com/qr/generateQR' => Http::response(fixture('bank/nepalpayqr/qr_generate.json'))]);
+    Http::fake(['https://connectips.com/qr/generateQR' => Http::response(jsonFixture('bank/nepalpayqr/qr_generate.json'))]);
 
     nepalPayQr(['mode' => 'live'])->generateQr(PaymentRequest::make(Money::rupees(10), 'ORDER-1'));
 
@@ -204,7 +204,7 @@ it('uses live endpoints in live mode', function () {
 // ---------------------------------------------------------------- verify (merchanttxnreport)
 
 it('verify posts merchanttxnreport with the validationTraceId and maps debit/credit statuses', function (string $fixture, PaymentStatus $expected) {
-    Http::fake([NPQR_REPORT => Http::response(fixture("bank/nepalpayqr/{$fixture}.json"))]);
+    Http::fake([NPQR_REPORT => Http::response(jsonFixture("bank/nepalpayqr/{$fixture}.json"))]);
 
     $result = nepalPayQr()->verify('ORDER-1', Money::rupees('250.75'), ['provider_reference' => NPQR_TRACE]);
 
@@ -229,14 +229,14 @@ it('verify posts merchanttxnreport with the validationTraceId and maps debit/cre
 ]);
 
 it('verify throws GatewayException on an error body or when the validationTraceId is missing', function () {
-    Http::fake([NPQR_REPORT => Http::response(fixture('bank/nepalpayqr/report_error.json'))]);
+    Http::fake([NPQR_REPORT => Http::response(jsonFixture('bank/nepalpayqr/report_error.json'))]);
 
     expect(fn () => nepalPayQr()->verify('ORDER-1', null, ['provider_reference' => NPQR_TRACE]))->toThrow(GatewayException::class, 'RECORD NOT FOUND')
         ->and(fn () => nepalPayQr()->verify('ORDER-1'))->toThrow(GatewayException::class, 'validationTraceId');
 });
 
 it('verify throws AmountMismatchException when the reported amount differs', function () {
-    Http::fake([NPQR_REPORT => Http::response(fixture('bank/nepalpayqr/report_success.json'))]);
+    Http::fake([NPQR_REPORT => Http::response(jsonFixture('bank/nepalpayqr/report_success.json'))]);
 
     nepalPayQr()->verify('ORDER-1', Money::rupees(999), ['provider_reference' => NPQR_TRACE]);
 })->throws(AmountMismatchException::class);
