@@ -130,7 +130,7 @@ it('verifies by MerchantTransactionId from context[provider_reference] and flags
         ->and($result->verified)->toBeTrue()
         ->and($result->reference)->toBe('ORDER-MYPAY-1')
         ->and($result->providerReference)->toBe(MYPAY_MTID)
-        ->and($result->amount->paisa)->toBe(11000)
+        ->and($result->amount)->toBeNull()
         ->and($result->meta['amount_unverified'])->toBeTrue()
         ->and($result->meta['gateway_transaction_id'])->toBe('GTI-98765')
         ->and($result->paidAt)->not->toBeNull();
@@ -240,9 +240,9 @@ it('carries the MerchantTransactionId from initiate through the manager into ver
 
     $result = $manager->confirm('ORDER-MYPAY-FLOW', 'mypay');
 
-    expect($result->status)->toBe(PaymentStatus::Completed)
-        ->and($result->verified)->toBeTrue()
-        ->and($result->amount->paisa)->toBe(11000)
+    expect($result->status)->toBe(PaymentStatus::Ambiguous)
+        ->and($result->verified)->toBeFalse()
+        ->and($result->amount)->toBeNull()
         ->and($result->meta['amount_unverified'])->toBeTrue();
     Http::assertSent(fn (Request $r) => $r->url() === MYPAY_STATUS && $r['MerchantTransactionId'] === MYPAY_MTID);
 });

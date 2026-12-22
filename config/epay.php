@@ -27,6 +27,7 @@ return [
         'middleware' => ['web'],
         'webhook_middleware' => ['api'],
         'rate_limit' => env('EPAY_RATE_LIMIT', '60,1'), // throttle:60,1
+        'webhook_rate_limit' => env('EPAY_WEBHOOK_RATE_LIMIT', '300,1'),
     ],
 
     // Where the package's own callback controller sends the user afterwards.
@@ -61,10 +62,15 @@ return [
         'queue' => env('EPAY_RECHECK_QUEUE', 'default'),
         'backoff_minutes' => [1, 5, 15, 60, 360, 1440],
     ],
+    'retention' => [
+        'days' => env('EPAY_RETENTION_DAYS', 365),
+        'encrypt_customer_payloads' => env('EPAY_ENCRYPT_CUSTOMER_PAYLOADS', false),
+    ],
 
     'webhooks' => [
         // Providers without signed webhooks are only accepted from these IPs/CIDRs.
         'ip_allowlist' => array_filter(explode(',', (string) env('EPAY_WEBHOOK_IPS', ''))),
+        'queue' => env('EPAY_WEBHOOK_QUEUE'),
     ],
 
     'drivers' => [
@@ -274,7 +280,7 @@ return [
             'merchant_id' => env('NICASIA_MERCHANT_ID'),
             'rest_key_id' => env('NICASIA_REST_KEY_ID'),
             'rest_shared_secret' => env('NICASIA_REST_SHARED_SECRET'),
-            'rest_auth' => env('NICASIA_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('NICASIA_REST_AUTH', 'jwt'),   // http_signature (deprecated) | jwt
             'webhook_url' => env('NICASIA_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'hbl' => [
@@ -288,7 +294,7 @@ return [
             'merchant_id' => env('HBL_MERCHANT_ID'),
             'rest_key_id' => env('HBL_REST_KEY_ID'),
             'rest_shared_secret' => env('HBL_REST_SHARED_SECRET'),
-            'rest_auth' => env('HBL_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('HBL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('HBL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'nabil' => [
@@ -302,7 +308,7 @@ return [
             'merchant_id' => env('NABIL_MERCHANT_ID'),
             'rest_key_id' => env('NABIL_REST_KEY_ID'),
             'rest_shared_secret' => env('NABIL_REST_SHARED_SECRET'),
-            'rest_auth' => env('NABIL_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('NABIL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('NABIL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'gibl' => [
@@ -316,7 +322,7 @@ return [
             'merchant_id' => env('GIBL_MERCHANT_ID'),
             'rest_key_id' => env('GIBL_REST_KEY_ID'),
             'rest_shared_secret' => env('GIBL_REST_SHARED_SECRET'),
-            'rest_auth' => env('GIBL_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('GIBL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('GIBL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'sbl' => [
@@ -330,7 +336,7 @@ return [
             'merchant_id' => env('SBL_MERCHANT_ID'),
             'rest_key_id' => env('SBL_REST_KEY_ID'),
             'rest_shared_secret' => env('SBL_REST_SHARED_SECRET'),
-            'rest_auth' => env('SBL_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('SBL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('SBL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'nimb' => [
@@ -344,7 +350,7 @@ return [
             'merchant_id' => env('NIMB_MERCHANT_ID'),
             'rest_key_id' => env('NIMB_REST_KEY_ID'),
             'rest_shared_secret' => env('NIMB_REST_SHARED_SECRET'),
-            'rest_auth' => env('NIMB_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('NIMB_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('NIMB_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'laxmi' => [
@@ -358,7 +364,7 @@ return [
             'merchant_id' => env('LAXMI_MERCHANT_ID'),
             'rest_key_id' => env('LAXMI_REST_KEY_ID'),
             'rest_shared_secret' => env('LAXMI_REST_SHARED_SECRET'),
-            'rest_auth' => env('LAXMI_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('LAXMI_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('LAXMI_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
         'ebl' => [
@@ -372,7 +378,7 @@ return [
             'merchant_id' => env('EBL_MERCHANT_ID'),
             'rest_key_id' => env('EBL_REST_KEY_ID'),
             'rest_shared_secret' => env('EBL_REST_SHARED_SECRET'),
-            'rest_auth' => env('EBL_REST_AUTH', 'http_signature'),   // http_signature (deprecated by Cybersource March 2027) | jwt
+            'rest_auth' => env('EBL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('EBL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
 

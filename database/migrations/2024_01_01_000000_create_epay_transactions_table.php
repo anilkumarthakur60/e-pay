@@ -20,10 +20,12 @@ return new class extends Migration
             $table->string('mode', 16)->nullable();         // sandbox | live
             $table->string('reference', 64)->unique();      // one per payment attempt
             $table->string('provider_reference', 128)->nullable()->index();
+            $table->string('settlement_transaction_id', 128)->nullable()->index();
             $table->unsignedBigInteger('amount');           // paisa
             $table->unsignedBigInteger('fee')->nullable();
             $table->unsignedBigInteger('refunded_amount')->default(0); // running total, paisa
             $table->char('currency', 3)->default('NPR');
+            $table->string('instrument', 64)->nullable();
             $table->string('status', 32);
             $table->text('description')->nullable();
             $table->json('customer')->nullable();
@@ -63,10 +65,36 @@ return new class extends Migration
             $table->timestamp('refunded_at')->nullable();
             $table->timestamps();
         });
+
+        $transactions = config('epay.persistence.table', 'epay_transactions');
+
+        Schema::create('epay_status_history', function (Blueprint $table) use ($transactions) {
+            $table->ulid('id')->primary();
+            $table->foreignUlid('transaction_id')->constrained($transactions)->cascadeOnDelete();
+            $table->string('from_status', 32)->nullable();
+            $table->string('to_status', 32);
+            $table->string('source', 32);
+            $table->timestamp('created_at')->useCurrent();
+            $table->index(['transaction_id', 'created_at']);
+        });
+
+        Schema::create('epay_webhooks', function (Blueprint $table) {
+            $table->ulid('id')->primary();
+            $table->string('dedup_key', 64)->unique();
+            $table->string('driver', 32);
+            $table->string('reference', 64)->nullable();
+            $table->text('raw_body');
+            $table->json('headers')->nullable();
+            $table->string('status', 32)->nullable();
+            $table->json('response_payload')->nullable();
+            $table->timestamps();
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('epay_webhooks');
+        Schema::dropIfExists('epay_status_history');
         Schema::dropIfExists(config('epay.persistence.refunds_table', 'epay_refunds'));
         Schema::dropIfExists(config('epay.persistence.table', 'epay_transactions'));
     }

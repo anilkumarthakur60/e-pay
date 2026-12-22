@@ -2,7 +2,6 @@
 
 namespace Anil\EPay\Http\Controllers;
 
-use Anil\EPay\DTO\PaymentResult;
 use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\EPayManager;
 use Anil\EPay\Exceptions\AmountMismatchException;
@@ -42,13 +41,26 @@ class CallbackController extends Controller
         $reference = $gateway->referenceFromCallback($payload) ?? $request->query('reference') ?? $request->query('ref');
 
         if ($cancelled) {
-            $result = new PaymentResult(PaymentStatus::Cancelled, $gateway->name(), (string) $reference, raw: $payload, verified: true, message: 'User cancelled');
-            if ($reference) {
-                $this->recorder->recordCallback($reference, $payload);
-                $tx = $this->recorder->recordResult($result, $driverName);
+            $tx = $reference ? $this->recorder->recordCallback($reference, $payload) : null;
+            if (! $tx) {
+                Log::warning('[epay] cancel callback for unknown reference', ['driver' => $driverName, 'reference' => $reference]);
+
+                return $this->redirect(false, $reference, 'unknown', null);
             }
 
-            return $this->redirect(false, $reference, 'cancelled', $tx ?? null);
+            try {
+                $result = $gateway->verify($reference, $tx->money(), [
+                    'provider_reference' => $tx->provider_reference,
+                    'callback' => $payload,
+                ]);
+                $tx = $this->recorder->recordResult($result, $driverName, 'callback');
+
+                return $this->redirect($result->isSuccessful(), $reference, $result->status->value, $tx);
+            } catch (InvalidSignatureException|AmountMismatchException|EPayException $e) {
+                report($e);
+
+                return $this->redirect(false, $reference, 'pending', $tx);
+            }
         }
 
         $tx = null;
@@ -66,16 +78,13 @@ class CallbackController extends Controller
                     'callback' => $payload,
                 ]);
             }
-            $tx = $this->recorder->recordResult($result, $driverName);
+            $tx = $this->recorder->recordResult($result, $driverName, 'callback');
 
             return $this->redirect($result->isSuccessful(), $reference, $result->status->value, $tx);
         } catch (InvalidSignatureException|AmountMismatchException $e) {
             Log::warning('[epay] callback rejected: '.$e->getMessage(), ['driver' => $driverName, 'reference' => $reference]);
-            if ($reference) {
-                $this->recorder->recordResult(new PaymentResult(PaymentStatus::Failed, $gateway->name(), $reference, raw: [], verified: true, message: $e->getMessage()), $driverName);
-            }
 
-            return $this->redirect(false, $reference, 'failed', $tx);
+            return $this->redirect(false, $reference, 'rejected', $tx);
         } catch (EPayException $e) {
             report($e);
 

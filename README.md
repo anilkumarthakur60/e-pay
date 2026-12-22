@@ -88,6 +88,8 @@ Pending or ambiguous results are re-verified automatically by the `RecheckPendin
 $schedule->command('epay:recheck')->everyFiveMinutes();
 ```
 
+Rechecks require a running queue worker. The package schedules the first recheck at checkout and continues unresolved results until terminal or exhausted.
+
 ## Choosing a driver
 
 ```php
@@ -146,6 +148,17 @@ Extend `Anil\EPay\Drivers\AbstractDriver`, implement `name()`, `endpointMap()`, 
 ## Provider docs
 
 See `docs/providers/` for credentials, sandbox access, and quirks per provider, and `requirement.md` for the full specification.
+
+## Operations and support
+
+- [Production checklist](docs/production.md)
+- [Provider support status](docs/provider-support.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Retry guide](docs/guides/retries.md)
+- [Refund guide](docs/guides/refunds.md)
+- [QR guide](docs/guides/qr.md)
+- [Webhook guide](docs/guides/webhooks.md)
+- [Custom driver guide](docs/guides/custom-drivers.md)
 
 ## License
 

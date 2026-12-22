@@ -27,11 +27,15 @@ final class Money implements JsonSerializable, Stringable
 
     public static function rupees(int|float|string $rupees, string $currency = 'NPR'): self
     {
-        if (is_string($rupees) && ! is_numeric($rupees)) {
-            throw new InvalidArgumentException("Invalid amount: {$rupees}");
+        $raw = is_string($rupees) ? trim($rupees) : (is_float($rupees) ? rtrim(rtrim(sprintf('%.14F', $rupees), '0'), '.') : (string) $rupees);
+        if (! preg_match('/^(?:0|[1-9]\d*)(?:\.(\d{1,2}))?$/', $raw, $matches)) {
+            throw new InvalidArgumentException("Invalid amount: {$raw}. Use a rupee value with at most two decimal places.");
         }
 
-        return new self((int) round(((float) $rupees) * 100), $currency);
+        [$whole, $decimal] = array_pad(explode('.', $raw, 2), 2, '');
+        $paisa = ((int) $whole * 100) + (int) str_pad($decimal, 2, '0');
+
+        return new self($paisa, $currency);
     }
 
     public static function zero(string $currency = 'NPR'): self

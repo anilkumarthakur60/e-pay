@@ -8,6 +8,7 @@ use Anil\EPay\DTO\PaymentResult;
 use Anil\EPay\Enums\Capability;
 use Anil\EPay\Enums\Mode;
 use Anil\EPay\Enums\PaymentStatus;
+use Anil\EPay\Enums\Provider;
 use Anil\EPay\Exceptions\AmountMismatchException;
 use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\GatewayException;
@@ -47,6 +48,42 @@ abstract class AbstractDriver implements PaymentGateway
     public function supports(Capability $capability): bool
     {
         return in_array($capability, $this->capabilities(), true);
+    }
+
+    public function metadata(): array
+    {
+        $name = $this->name();
+        if ($name instanceof Provider) {
+            return [
+                'key' => $this->config['_name'] ?? $name->value,
+                'label' => $name->label(),
+                'channel' => $name->channel()->value,
+                'verified' => $name->isVerified(),
+                'logo' => $this->config['logo'] ?? null,
+            ];
+        }
+
+        return [
+            'key' => $this->config['_name'] ?? (string) $name,
+            'label' => $this->config['label'] ?? (string) $name,
+            'channel' => $this->config['channel'] ?? 'custom',
+            'verified' => (bool) ($this->config['verified'] ?? false),
+            'logo' => $this->config['logo'] ?? null,
+        ];
+    }
+
+    protected function driverKey(): string
+    {
+        $name = $this->name();
+
+        return $name instanceof Provider ? $name->value : (string) $name;
+    }
+
+    protected function driverLabel(): string
+    {
+        $name = $this->name();
+
+        return $name instanceof Provider ? $name->label() : (string) ($this->config['label'] ?? $name);
     }
 
     /** @return Capability[] */
@@ -96,7 +133,8 @@ abstract class AbstractDriver implements PaymentGateway
             }
         }
         if ($missing) {
-            throw ConfigurationException::missing($this->name()->value, $missing);
+            $name = $this->name();
+            throw ConfigurationException::missing($name instanceof Provider ? $name->value : (string) $name, $missing);
         }
     }
 
@@ -130,7 +168,7 @@ abstract class AbstractDriver implements PaymentGateway
     protected function packageCallbackUrl(string $type): string
     {
         $prefix = trim($this->global['routes']['prefix'] ?? 'epay', '/');
-        $driverKey = $this->config['_name'] ?? $this->name()->value;
+        $driverKey = $this->config['_name'] ?? $this->driverKey();
 
         return rtrim((string) (function_exists('url') ? url('/') : ''), '/')."/{$prefix}/{$type}/{$driverKey}";
     }
@@ -168,7 +206,7 @@ abstract class AbstractDriver implements PaymentGateway
         if (! is_array($data)) {
             $this->log('error', "Non-JSON response during {$context}", ['status' => $response->status(), 'body' => substr($response->body(), 0, 500)]);
             throw new GatewayException(
-                sprintf('%s: non-JSON response (HTTP %d) during %s.', $this->name()->label(), $response->status(), $context),
+                sprintf('%s: non-JSON response (HTTP %d) during %s.', $this->driverLabel(), $response->status(), $context),
                 null,
                 ['body' => $response->body()],
                 $response->status(),
@@ -183,7 +221,7 @@ abstract class AbstractDriver implements PaymentGateway
 
     protected function fail(string $message, ?string $code = null, array $raw = [], ?int $http = null): never
     {
-        throw new GatewayException($this->name()->label().': '.$message, $code, $raw, $http);
+        throw new GatewayException($this->driverLabel().': '.$message, $code, $raw, $http);
     }
 
     // ---------------------------------------------------------------- results
@@ -235,7 +273,7 @@ abstract class AbstractDriver implements PaymentGateway
     {
         $channel = $this->global['logging']['channel'] ?? null;
         $logger = $channel ? Log::channel($channel) : Log::getFacadeRoot();
-        $logger->log($level, '[epay:'.$this->name()->value."] {$message}", Redactor::redact($context));
+        $logger->log($level, '[epay:'.$this->driverKey()."] {$message}", Redactor::redact($context));
     }
 
     protected function logBodies(): bool

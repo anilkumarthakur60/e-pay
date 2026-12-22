@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title></head>
+<body>
+<main>
+    <h1>Payment</h1>
+    <p>Amount: NPR {{ $amount }}</p>
+    @if($expiresAt)
+        <p>Expires: <span id="countdown" data-expires="{{ $expiresAt->toIso8601String() }}"></span></p>
+    @endif
+</main>
+<script>
+const countdown = document.getElementById('countdown');
+if (countdown) {
+    const end = new Date(countdown.dataset.expires).getTime();
+    setInterval(() => {
+        const seconds = Math.max(0, Math.floor((end - Date.now()) / 1000));
+        countdown.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    }, 1000);
+}
+const poll = async () => {
+    const response = await fetch(@json($statusUrl), {headers: {'Accept': 'application/json'}});
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data.status === 'completed') {
+        window.location.assign(@json(config('epay.urls.success')));
+    } else if (['failed','cancelled','expired','refunded'].includes(data.status)) {
+        window.location.assign(@json(config('epay.urls.failure')));
+    }
+};
+
+if (window.Echo) {
+    window.Echo.channel(@json($webSocketChannel)).listen('.QrStatusChanged', (event) => {
+        const status = event.status;
+        if (status === 'completed') {
+            window.location.assign(@json(config('epay.urls.success')));
+        } else if (['failed','cancelled','expired','refunded'].includes(status)) {
+            window.location.assign(@json(config('epay.urls.failure')));
+        }
+    });
+} else {
+    setInterval(poll, 3000);
+}
+</script>
+</body>
+</html>

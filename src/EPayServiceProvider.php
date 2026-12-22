@@ -5,7 +5,11 @@ namespace Anil\EPay;
 use Anil\EPay\Console\CheckCommand;
 use Anil\EPay\Console\DriversCommand;
 use Anil\EPay\Console\InstallCommand;
+use Anil\EPay\Console\MakeDriverCommand;
+use Anil\EPay\Console\PruneCommand;
 use Anil\EPay\Console\RecheckCommand;
+use Anil\EPay\Console\RefundCommand;
+use Anil\EPay\Console\StatusCommand;
 use Anil\EPay\Contracts\PaymentGateway;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +34,7 @@ class EPayServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'epay');
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'epay');
 
         if ($this->app['config']->get('epay.routes.enabled', true)) {
             $this->loadRoutesFrom(__DIR__.'/../routes/epay.php');
@@ -49,6 +54,10 @@ class EPayServiceProvider extends ServiceProvider
                 CheckCommand::class,
                 DriversCommand::class,
                 RecheckCommand::class,
+                RefundCommand::class,
+                PruneCommand::class,
+                MakeDriverCommand::class,
+                StatusCommand::class,
             ]);
         }
     }

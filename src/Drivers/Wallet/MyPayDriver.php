@@ -182,7 +182,6 @@ class MyPayDriver extends AbstractDriver
 
         if ($status === PaymentStatus::Completed && $expectedAmount !== null) {
             // MyPay's status API carries no amount, so equality cannot be asserted against the provider.
-            $amount = $expectedAmount;
             $meta['amount_unverified'] = true;
         }
         if (isset($data['GatewayTransactionId']) && is_scalar($data['GatewayTransactionId'])) {

@@ -1,0 +1,21 @@
+name: Opt-in provider sandbox
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+
+jobs:
+  sandbox:
+    if: ${{ vars.EPAY_SANDBOX_TESTS == '1' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - run: composer install --no-interaction --prefer-dist
+      - run: EPAY_SANDBOX_TESTS=1 EPAY_SANDBOX_DRIVER="${{ vars.EPAY_SANDBOX_DRIVER }}" ./vendor/bin/pest tests/SandboxTest.php --compact
+        env:
+          ESEWA_PRODUCT_CODE: ${{ secrets.ESEWA_PRODUCT_CODE }}
+          ESEWA_SECRET_KEY: ${{ secrets.ESEWA_SECRET_KEY }}

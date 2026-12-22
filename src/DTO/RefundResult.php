@@ -8,7 +8,7 @@ final class RefundResult
 {
     public function __construct(
         public readonly bool $success,
-        public readonly Provider $provider,
+        public readonly Provider|string $provider,
         public readonly string $reference,
         public readonly ?string $refundReference = null,
         public readonly ?Money $amount = null,

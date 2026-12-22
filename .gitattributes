@@ -1,0 +1,7 @@
+/.github export-ignore
+/tests export-ignore
+/docs export-ignore
+/phpunit.xml export-ignore
+/phpstan.neon export-ignore
+/requirement.md export-ignore
+/docker-compose.database.yml export-ignore

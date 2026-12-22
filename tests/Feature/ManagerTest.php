@@ -4,6 +4,7 @@ use Anil\EPay\Drivers\Testing\FakeDriver;
 use Anil\EPay\DTO\Money;
 use Anil\EPay\DTO\PaymentRequest;
 use Anil\EPay\Enums\PaymentStatus;
+use Anil\EPay\EPayManager;
 use Anil\EPay\Events\PaymentSucceeded;
 use Anil\EPay\Exceptions\AmountMismatchException;
 use Anil\EPay\Exceptions\ConfigurationException;
@@ -50,3 +51,20 @@ it('fails on amount mismatch', function () {
 
     EPay::driver('fake')->verify('ORDER-2', Money::rupees(999));
 })->throws(AmountMismatchException::class);
+
+it('refuses live mode for unverified drivers unless explicitly allowed', function () {
+    app()['env'] = 'production';
+    test()->configureDriver('hbl', ['mode' => 'live']);
+
+    expect(fn () => app(EPayManager::class)->driver('hbl'))
+        ->toThrow(ConfigurationException::class, 'Unverified driver');
+
+    test()->configureDriver('hbl', [
+        'mode' => 'live',
+        'allow_live' => true,
+        'profile_id' => 'TEST',
+        'access_key' => 'TEST',
+        'secret_key' => 'TEST',
+    ]);
+    expect(app(EPayManager::class)->driver('hbl')->mode()->value)->toBe('live');
+});

@@ -261,6 +261,7 @@ function cybersourceRest(array $extra = []): CybersourceDriver
         'merchant_id' => 'mid',
         'rest_key_id' => 'kid-1234',
         'rest_shared_secret' => base64_encode('shared-secret'),
+        'rest_auth' => 'http_signature',
     ], $extra));
 }
 

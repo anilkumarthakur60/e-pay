@@ -13,6 +13,11 @@ use Illuminate\Support\Facades\Facade;
  * @method static PaymentGateway for(Provider $provider)
  * @method static \Anil\EPay\DTO\PaymentRedirect checkout(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null)
  * @method static \Anil\EPay\DTO\PaymentResult confirm(string $reference, string|Provider|null $driver = null, array $context = [])
+ * @method static \Anil\EPay\DTO\QrPayload qr(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null)
+ * @method static \Anil\EPay\DTO\RefundResult refund(string $reference, ?\Anil\EPay\DTO\Money $amount = null, ?string $reason = null, array $meta = [])
+ * @method static array available(?\Anil\EPay\DTO\Money $amount = null)
+ * @method static \Anil\EPay\Contracts\PaymentGateway withCredentials(string $name, array $credentials)
+ * @method static array checkoutJson(\Anil\EPay\DTO\PaymentRequest $request, string|\Anil\EPay\Enums\Provider|null $driver = null, mixed $payable = null)
  * @method static \Anil\EPay\Support\TransactionRecorder recorder()
  * @method static \Anil\EPay\DTO\PaymentRedirect initiate(\Anil\EPay\DTO\PaymentRequest $request)
  * @method static \Anil\EPay\DTO\PaymentResult handleCallback(array $payload)
@@ -26,6 +31,9 @@ use Illuminate\Support\Facades\Facade;
  * @method static FakeDriver fake()
  * @method static void assertInitiated(string $reference, ?\Closure $callback = null)
  * @method static void assertNothingInitiated()
+ * @method static void assertRefunded(string $reference, ?\Anil\EPay\DTO\Money $amount = null)
+ * @method static void settleLate(string $reference, \Anil\EPay\Enums\PaymentStatus $status = \Anil\EPay\Enums\PaymentStatus::Completed)
+ * @method static void assertWebhookHandled(string $reference, ?string $driver = null)
  *
  * @see EPayManager
  */

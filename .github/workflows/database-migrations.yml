@@ -1,0 +1,62 @@
+name: Database migrations
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  migrations:
+    name: ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: mysql
+            image: mysql:8.0
+            port: 3306
+            database: epay
+          - database: mariadb
+            image: mariadb:11
+            port: 3306
+            database: epay
+          - database: postgres
+            image: postgres:16
+            port: 5432
+            database: epay
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_DATABASE: epay
+          MYSQL_USER: epay
+          MYSQL_PASSWORD: epay
+          MYSQL_ROOT_PASSWORD: root
+          POSTGRES_DB: epay
+          POSTGRES_USER: epay
+          POSTGRES_PASSWORD: epay
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        options: >-
+          --health-cmd="${{ matrix.database == 'postgres' && 'pg_isready -U epay -d epay' || 'mysqladmin ping -uroot -proot' }}"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DB_CONNECTION: ${{ matrix.database == 'postgres' && 'pgsql' || matrix.database }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.port }}
+      DB_DATABASE: epay
+      DB_USERNAME: epay
+      DB_PASSWORD: epay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: pdo_mysql, pdo_pgsql
+      - run: composer install --no-interaction --prefer-dist
+      - run: ./vendor/bin/testbench migrate:fresh --force
+      - run: ./vendor/bin/testbench migrate:rollback --force
+      - run: ./vendor/bin/testbench migrate --force

@@ -30,7 +30,7 @@ enum PaymentStatus: string
 
     public function needsRecheck(): bool
     {
-        return in_array($this, [self::Initiated, self::Pending, self::Ambiguous], true);
+        return in_array($this, [self::Initiated, self::Pending, self::Ambiguous, self::NotFound], true);
     }
 
     /**
@@ -48,6 +48,7 @@ enum PaymentStatus: string
             self::Completed => in_array($next, [self::Refunded, self::PartiallyRefunded], true),
             self::PartiallyRefunded => $next === self::Refunded,
             self::NotFound => in_array($next, [self::Completed, self::Pending, self::Failed, self::Cancelled, self::Expired], true),
+            self::Failed, self::Cancelled, self::Expired => $next === self::Completed,
             default => false,
         };
     }

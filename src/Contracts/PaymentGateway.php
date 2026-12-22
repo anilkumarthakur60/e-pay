@@ -12,7 +12,10 @@ use Anil\EPay\Enums\Provider;
 
 interface PaymentGateway
 {
-    public function name(): Provider;
+    public function name(): Provider|string;
+
+    /** @return array{key:string,label:string,channel:string,verified:bool,logo:?string} */
+    public function metadata(): array;
 
     public function mode(): Mode;
 

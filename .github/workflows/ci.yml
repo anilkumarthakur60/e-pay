@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.2'
+            laravel: '12.*'
+          - php: '8.3'
+            laravel: '12.*'
+          - php: '8.3'
+            laravel: '13.*'
+          - php: '8.4'
+            laravel: '12.*'
+          - php: '8.4'
+            laravel: '13.*'
+          - php: '8.5'
+            laravel: '13.*'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, pdo_sqlite
+          coverage: pcov
+      - run: composer validate --strict
+      - run: composer require --no-update "illuminate/support:${{ matrix.laravel }}" "illuminate/http:${{ matrix.laravel }}" "illuminate/database:${{ matrix.laravel }}" "illuminate/contracts:${{ matrix.laravel }}"
+      - run: composer update --prefer-dist --no-interaction --prefer-stable
+      - run: ./vendor/bin/pint --test
+      - run: ./vendor/bin/phpstan analyse --no-progress
+      - run: ./vendor/bin/pest --compact
+
+  coverage:
+    name: Target coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, pdo_sqlite
+          coverage: pcov
+      - run: composer install --no-interaction --prefer-dist
+      - run: ./vendor/bin/pest --coverage-clover=coverage.xml --compact
+      - run: php .github/scripts/check-coverage.php coverage.xml 90
+
+  clean-install:
+    name: Clean Laravel install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl
+      - run: composer install --no-interaction --prefer-dist
+      - run: mkdir -p /tmp/epay-clean
+      - run: composer create-project laravel/laravel /tmp/epay-clean --prefer-dist --no-interaction
+      - run: cd /tmp/epay-clean && composer config repositories.epay path "$GITHUB_WORKSPACE" && composer require anil/e-pay:@dev --no-interaction
+      - run: cd /tmp/epay-clean && php artisan epay:install --migrate
+      - run: cd /tmp/epay-clean && php artisan epay:check --all

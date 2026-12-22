@@ -10,12 +10,13 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
  * @property string $id
  * @property string $driver
- * @property Provider $provider
+ * @property Provider|string $provider
  * @property string $reference
  * @property ?string $provider_reference
  * @property int $amount
@@ -33,6 +34,13 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property ?CarbonInterface $next_recheck_at
  * @property ?CarbonInterface $verified_at
  * @property ?CarbonInterface $paid_at
+ * @property ?string $mode
+ * @property ?string $payable_type
+ * @property int|string|null $payable_id
+ * @property ?CarbonInterface $expires_at
+ * @property ?string $settlement_transaction_id
+ * @property ?string $instrument
+ * @property int $refunded_amount
  */
 class Transaction extends Model
 {
@@ -41,7 +49,6 @@ class Transaction extends Model
     protected $guarded = [];
 
     protected $casts = [
-        'provider' => Provider::class,
         'status' => PaymentStatus::class,
         'customer' => 'array',
         'meta' => 'array',
@@ -56,6 +63,18 @@ class Transaction extends Model
         'paid_at' => 'datetime',
     ];
 
+    public function getCasts(): array
+    {
+        $casts = parent::getCasts();
+        if (config('epay.retention.encrypt_customer_payloads', false)) {
+            foreach (['customer', 'meta', 'request_payload', 'callback_payload', 'verify_payload'] as $column) {
+                $casts[$column] = 'encrypted:array';
+            }
+        }
+
+        return $casts;
+    }
+
     public function getTable(): string
     {
         return config('epay.persistence.table', 'epay_transactions');
@@ -69,6 +88,11 @@ class Transaction extends Model
     public function payable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'transaction_id');
     }
 
     public function money(): Money

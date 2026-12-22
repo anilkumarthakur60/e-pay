@@ -1,0 +1,27 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: epay
+      MYSQL_USER: epay
+      MYSQL_PASSWORD: epay
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: epay
+      MARIADB_USER: epay
+      MARIADB_PASSWORD: epay
+      MARIADB_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: epay
+      POSTGRES_USER: epay
+      POSTGRES_PASSWORD: epay
+    ports:
+      - "5432:5432"

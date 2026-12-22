@@ -10,7 +10,7 @@ final class PaymentResult
 {
     public function __construct(
         public readonly PaymentStatus $status,
-        public readonly Provider $provider,
+        public readonly Provider|string $provider,
         public readonly string $reference,
         public readonly ?string $providerReference = null,
         public readonly ?Money $amount = null,
@@ -58,7 +58,7 @@ final class PaymentResult
     {
         return [
             'status' => $this->status->value,
-            'provider' => $this->provider->value,
+            'provider' => $this->provider instanceof Provider ? $this->provider->value : $this->provider,
             'reference' => $this->reference,
             'provider_reference' => $this->providerReference,
             'amount' => $this->amount?->paisa,

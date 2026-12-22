@@ -1,0 +1,45 @@
+<?php
+
+namespace {{ namespace }};
+
+use Anil\EPay\Drivers\AbstractDriver;
+use Anil\EPay\DTO\PaymentRequest;
+use Anil\EPay\DTO\PaymentRedirect;
+use Anil\EPay\DTO\PaymentResult;
+use Anil\EPay\Enums\Provider;
+
+class {{ class }} extends AbstractDriver
+{
+    public function name(): Provider|string
+    {
+        return $this->config['_name'] ?? strtolower('{{ class }}');
+    }
+
+    protected function endpointMap(): array
+    {
+        return [
+            'sandbox' => ['initiate' => '', 'status' => ''],
+            'live' => ['initiate' => '', 'status' => ''],
+        ];
+    }
+
+    public function initiate(PaymentRequest $request): PaymentRedirect
+    {
+        throw new \LogicException('Implement initiate() for {{ class }}.');
+    }
+
+    public function handleCallback(array $payload): PaymentResult
+    {
+        throw new \LogicException('Implement handleCallback() for {{ class }}.');
+    }
+
+    public function verify(string $reference, ?\Anil\EPay\DTO\Money $expectedAmount = null, array $context = []): PaymentResult
+    {
+        throw new \LogicException('Implement verify() for {{ class }}.');
+    }
+
+    public function referenceFromCallback(array $payload): ?string
+    {
+        return $payload['reference'] ?? null;
+    }
+}

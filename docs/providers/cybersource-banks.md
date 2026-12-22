@@ -43,7 +43,7 @@ EPay::driver('gibl')->handleCallback($request->all());
 | `merchant_id` | — | for REST | Cybersource merchant ID (the Business Center org) |
 | `rest_key_id` | — | for REST | Business Center → Key Management → REST shared secret: the key id |
 | `rest_shared_secret` | — | for REST | The base64 shared secret paired with that key id |
-| `rest_auth` | — | no | `http_signature` (default, **deprecating March 2027**) or `jwt` |
+| `rest_auth` | — | no | `jwt` (default) or `http_signature` (**deprecating March 2027**) |
 | `endpoint_override` | — | no | `['pay' => ..., 'api' => ...]` for QA environments |
 
 Source: <https://developer.cybersource.com/docs/cybs/en-us/sa/developer/all/sa-hosted/secure-acceptance/sa-payment-configuration/sa-security-keys.html>

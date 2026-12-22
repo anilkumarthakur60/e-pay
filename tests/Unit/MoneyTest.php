@@ -1,6 +1,7 @@
 <?php
 
 use Anil\EPay\DTO\Money;
+use Anil\EPay\Support\Redactor;
 
 it('converts rupees to paisa and back', function () {
     expect(Money::rupees(100)->paisa)->toBe(10000)
@@ -21,3 +22,17 @@ it('adds and compares', function () {
 it('rejects negative', function () {
     Money::paisa(-1);
 })->throws(InvalidArgumentException::class);
+
+it('redacts personal data and provider secrets', function () {
+    expect(Redactor::redact([
+        'email' => 'ram@example.com',
+        'phone' => '9800000000',
+        'secret_key' => 'secret',
+        'nested' => ['wallet_id' => 'wallet-1'],
+    ]))->toBe([
+        'email' => '[redacted]',
+        'phone' => '[redacted]',
+        'secret_key' => '[redacted]',
+        'nested' => ['wallet_id' => '[redacted]'],
+    ]);
+});

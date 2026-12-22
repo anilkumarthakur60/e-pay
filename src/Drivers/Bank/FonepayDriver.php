@@ -378,11 +378,12 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
             status: $status,
             reference: $reference,
             providerReference: $trace,
-            amount: $status === PaymentStatus::Completed ? $expectedAmount : null,
+            amount: null,
             raw: $data,
             verified: true,
             message: $native !== '' ? $native : ($data['message'] ?? null),
             paidAt: $status === PaymentStatus::Completed ? Carbon::now() : null,
+            meta: $status === PaymentStatus::Completed ? ['amount_unverified' => true] : [],
         );
     }
 

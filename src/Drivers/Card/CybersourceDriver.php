@@ -63,6 +63,10 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
 
     public const REFUND_PATH = '/pts/v2/payments/%s/refunds';
 
+    public const VOID_PATH = '/pts/v2/payments/%s/voids';
+
+    public const REVERSAL_PATH = '/pts/v2/payments/%s/reversals';
+
     /** card_type codes from the Secure Acceptance field reference. */
     public const CARD_TYPES = [
         '001' => 'Visa',
@@ -463,6 +467,71 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
         return true;
     }
 
+    public function lookupTransaction(string $reference): PaymentResult
+    {
+        if (! $this->hasRestCredentials()) {
+            throw new GatewayException('Cybersource transaction lookup requires merchant_id, rest_key_id and rest_shared_secret');
+        }
+
+        return $this->searchTransaction($reference);
+    }
+
+    public function voidPayment(string $reference, ?string $paymentId = null, ?string $reason = null): PaymentResult
+    {
+        if (! $this->hasRestCredentials()) {
+            throw new GatewayException('Cybersource void requires merchant_id, rest_key_id and rest_shared_secret');
+        }
+        $paymentId ??= $this->searchTransaction($reference)->providerReference;
+        if (! $paymentId) {
+            throw new GatewayException('Cybersource void: no transaction ID found for reference '.$reference);
+        }
+        $body = json_encode([
+            'clientReferenceInformation' => ['code' => substr($reference, 0, 50)],
+            'voidReason' => $reason ?: 'CANCELLED',
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $data = $this->restPost(sprintf(self::VOID_PATH, rawurlencode($paymentId)), $body, 'void');
+        $status = strtoupper((string) ($data['status'] ?? ''));
+
+        return $this->result(
+            $status === 'VOIDED' || $status === 'PENDING' ? PaymentStatus::Cancelled : PaymentStatus::Failed,
+            $reference,
+            isset($data['id']) ? (string) $data['id'] : $paymentId,
+            null,
+            $data,
+            true,
+            $status,
+        );
+    }
+
+    public function reverseAuthorization(string $reference, ?string $paymentId = null, ?Money $amount = null): PaymentResult
+    {
+        if (! $this->hasRestCredentials()) {
+            throw new GatewayException('Cybersource authorization reversal requires merchant_id, rest_key_id and rest_shared_secret');
+        }
+        $paymentId ??= $this->searchTransaction($reference)->providerReference;
+        if (! $paymentId) {
+            throw new GatewayException('Cybersource authorization reversal: no transaction ID found for reference '.$reference);
+        }
+        $body = json_encode(array_filter([
+            'clientReferenceInformation' => ['code' => substr($reference, 0, 50)],
+            'reversalInformation' => $amount ? [
+                'amountDetails' => ['totalAmount' => $amount->toDecimalString(), 'currency' => $amount->currency],
+            ] : null,
+        ]), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $data = $this->restPost(sprintf(self::REVERSAL_PATH, rawurlencode($paymentId)), $body, 'authorization reversal');
+        $status = strtoupper((string) ($data['status'] ?? ''));
+
+        return $this->result(
+            $status === 'PENDING' ? PaymentStatus::Ambiguous : ($status === 'REVERSED' ? PaymentStatus::Cancelled : PaymentStatus::Failed),
+            $reference,
+            isset($data['id']) ? (string) $data['id'] : $paymentId,
+            $amount,
+            $data,
+            true,
+            $status,
+        );
+    }
+
     /** Transaction Search (TSS v2) by clientReferenceInformation.code. */
     protected function searchTransaction(string $reference): PaymentResult
     {
@@ -651,12 +720,12 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
     }
 
     /**
-     * REST auth headers. `rest_auth` = "http_signature" (default) or "jwt".
+     * REST auth headers. `rest_auth` = "jwt" (default) or "http_signature".
      * Both use the same Business Center shared-secret key pair (rest_key_id + base64 secret).
      */
     protected function restHeaders(string $method, string $path, string $body, ?string $date = null): array
     {
-        $scheme = strtolower((string) $this->cfg('rest_auth', 'http_signature'));
+        $scheme = strtolower((string) $this->cfg('rest_auth', 'jwt'));
 
         return $scheme === 'jwt'
             ? $this->jwtHeaders($method, $path, $body)

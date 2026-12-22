@@ -294,7 +294,8 @@ it('qrStatus signs "PRN,MERCHANT-CODE" and maps paymentStatus', function (string
         ->and($result->verified)->toBeTrue()
         ->and($result->providerReference)->not->toBeNull();
     if ($expected === PaymentStatus::Completed) {
-        expect($result->amount?->paisa)->toBe(1400);
+        expect($result->amount)->toBeNull()
+            ->and($result->meta['amount_unverified'] ?? false)->toBeTrue();
     }
 
     Http::assertSent(fn (Request $r) => $r->url() === FONEPAY_QR_STATUS
