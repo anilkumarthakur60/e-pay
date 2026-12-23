@@ -5,6 +5,7 @@ namespace Anil\EPay;
 use Anil\EPay\Contracts\PaymentGateway;
 use Anil\EPay\Contracts\SupportsQr;
 use Anil\EPay\Contracts\SupportsRefund;
+use Anil\EPay\Drivers\AbstractDriver;
 use Anil\EPay\Drivers\Testing\FakeDriver;
 use Anil\EPay\Drivers\Testing\LogDriver;
 use Anil\EPay\DTO\Money;
@@ -166,15 +167,8 @@ class EPayManager
     {
         $name = $driver instanceof Provider ? $driver->value : ($driver ?? $this->getDefaultDriver());
 
-        if ($this->recorder()->enabled()
-            && Transaction::reference($request->reference)->exists()) {
-            throw ReferenceAlreadyUsedException::for($request->reference);
-        }
-
         $gateway = $this->driver($name);
-        $gatewayName = $gateway->name();
-        ReferenceGenerator::validate($request->reference, $gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName);
-        ReferenceGenerator::validateAmount($request->totalAmount(), $this->config['drivers'][$name] ?? []);
+        $this->assertAcceptable($request, $gateway, $name);
         $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable);
         $redirect = $gateway->initiate($request);
 
@@ -186,6 +180,46 @@ class EPayManager
         }
 
         return $redirect;
+    }
+
+    /** A new unique reference that the driver accepts, optionally starting with your own prefix. */
+    public function newReference(string|Provider|null $driver = null, string $prefix = ''): string
+    {
+        return ReferenceGenerator::for($this->providerKey($this->driver($driver)), $prefix);
+    }
+
+    /** Refuse a payment the provider would reject, before anything is stored or sent. */
+    protected function assertAcceptable(PaymentRequest $request, PaymentGateway $gateway, string $name): void
+    {
+        if ($this->recorder()->enabled() && Transaction::reference($request->reference)->exists()) {
+            throw ReferenceAlreadyUsedException::for($request->reference);
+        }
+        ReferenceGenerator::validate($request->reference, $this->providerKey($gateway));
+        $this->assertAmountAllowed($request->totalAmount(), $gateway, $name);
+    }
+
+    protected function assertAmountAllowed(Money $amount, PaymentGateway $gateway, string $name): void
+    {
+        $config = $this->config['drivers'][$name] ?? [];
+        if (! in_array($amount->currency, $config['currencies'] ?? ['NPR'], true)) {
+            throw new InvalidArgumentException("Currency [{$amount->currency}] is not supported by [{$name}].");
+        }
+        [$min, $max] = $gateway instanceof AbstractDriver ? $gateway->amountLimits() : [null, null];
+        $min = $config['min_amount_paisa'] ?? $min;
+        $max = $config['max_amount_paisa'] ?? $max;
+        if ($min !== null && $amount->paisa < (int) $min) {
+            throw new InvalidArgumentException("The smallest [{$name}] payment is Rs ".Money::paisa((int) $min)->toDecimalString().'.');
+        }
+        if ($max !== null && $amount->paisa > (int) $max) {
+            throw new InvalidArgumentException("The largest [{$name}] payment is Rs ".Money::paisa((int) $max)->toDecimalString().'.');
+        }
+    }
+
+    protected function providerKey(PaymentGateway $gateway): string
+    {
+        $name = $gateway->name();
+
+        return $name instanceof Provider ? $name->value : (string) $name;
     }
 
     /**
@@ -310,6 +344,7 @@ class EPayManager
             $gatewayName = $gateway->name();
             throw UnsupportedOperationException::for($gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName, 'QR');
         }
+        $this->assertAcceptable($request, $gateway, $name);
 
         $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable);
         $qr = $gateway->generateQr($request);
@@ -504,7 +539,7 @@ class EPayManager
             }
             if ($amount) {
                 try {
-                    ReferenceGenerator::validateAmount($amount, $this->config['drivers'][$name] ?? []);
+                    $this->assertAmountAllowed($amount, $gateway, $name);
                 } catch (InvalidArgumentException) {
                     continue;
                 }

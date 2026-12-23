@@ -6,26 +6,32 @@ on:
   schedule:
     - cron: '17 3 * * 1'
 
+permissions:
+  contents: read
+
 jobs:
-  dependency-audit:
+  dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
-      - run: composer install --no-interaction --prefer-dist
+          php-version: '8.4'
+          coverage: none
+      - run: composer update --no-interaction --prefer-dist
       - run: composer audit --locked
 
-  codeql:
+  secrets:
     runs-on: ubuntu-latest
-    permissions:
-      security-events: write
-      packages: read
-      contents: read
+    env:
+      VERSION: 8.30.1
     steps:
       - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
         with:
-          languages: php
-      - uses: github/codeql-action/analyze@v3
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_checksums.txt" | grep linux_x64 | sha256sum -c
+          tar -xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
+      - run: ./gitleaks git --redact --verbose .

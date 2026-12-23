@@ -28,10 +28,13 @@ class RecheckCommand extends Command
         $count = 0;
         foreach ($query->cursor() as $tx) {
             $count++;
-            $job = new RecheckPendingPayment($tx->reference);
+            $job = new RecheckPendingPayment($tx->reference, force: $refs !== []);
             $this->option('sync') ? dispatch_sync($job) : dispatch($job)->onQueue(config('epay.recheck.queue', 'default'));
         }
 
+        if ($review = Transaction::needsReview()->count()) {
+            $this->warn("{$review} payment(s) have no automatic checks left and need review.");
+        }
         $this->info("{$count} transaction(s) ".($this->option('sync') ? 'rechecked' : 'queued for recheck').'.');
 
         return self::SUCCESS;

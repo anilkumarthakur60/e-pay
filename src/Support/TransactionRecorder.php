@@ -15,6 +15,7 @@ use Anil\EPay\Events\PaymentFailed;
 use Anil\EPay\Events\PaymentInitiated;
 use Anil\EPay\Events\PaymentPending;
 use Anil\EPay\Events\PaymentSucceeded;
+use Anil\EPay\Events\PaymentUnresolved;
 use Anil\EPay\Events\QrStatusChanged;
 use Anil\EPay\Events\RefundProcessed;
 use Anil\EPay\Exceptions\AmountMismatchException;
@@ -26,6 +27,7 @@ use Anil\EPay\Models\Transaction;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Connection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +40,8 @@ use Illuminate\Support\Str;
  */
 class TransactionRecorder
 {
+    private const UNRESOLVED = 'Automatic checks were used up without a final answer; manual review required.';
+
     public function __construct(protected Repository $config) {}
 
     public function enabled(): bool
@@ -56,24 +60,31 @@ class TransactionRecorder
                 throw ReferenceAlreadyUsedException::for($request->reference);
             }
 
-            $tx = Transaction::create([
-                'reference' => $request->reference,
-                'driver' => $driverName,
-                'provider' => $gateway->name(),
-                'mode' => $gateway->mode()->value,
-                'provider_reference' => $providerReference,
-                'amount' => $request->totalAmount()->paisa,
-                'currency' => $request->amount->currency,
-                'status' => PaymentStatus::Initiated,
-                'description' => $request->description,
-                'customer' => $request->customer?->toArray(),
-                'meta' => $request->meta,
-                'request_payload' => Redactor::redact($request->toArray()),
-                'payable_type' => $payable ? $payable->getMorphClass() : null,
-                'payable_id' => $payable?->getKey(),
-            ]);
+            $firstCheck = now()->addMinutes($this->backoff($driverName)[0] ?? 1);
+            try {
+                $tx = Transaction::create([
+                    'reference' => $request->reference,
+                    'driver' => $driverName,
+                    'provider' => $gateway->name(),
+                    'mode' => $gateway->mode()->value,
+                    'provider_reference' => $providerReference,
+                    'amount' => $request->totalAmount()->paisa,
+                    'currency' => $request->amount->currency,
+                    'status' => PaymentStatus::Initiated,
+                    'description' => $request->description,
+                    'customer' => $request->customer?->toArray(),
+                    'meta' => $request->meta,
+                    'request_payload' => Redactor::redact($request->toArray()),
+                    'payable_type' => $payable ? $payable->getMorphClass() : null,
+                    'payable_id' => $payable?->getKey(),
+                    'next_recheck_at' => $firstCheck,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                // Another request stored the same reference after the check above.
+                throw ReferenceAlreadyUsedException::for($request->reference);
+            }
 
-            $this->queueRecheck($tx, now()->addMinutes($this->backoff($driverName)[0] ?? 1));
+            $this->queueRecheck($tx, $firstCheck);
         }
 
         event(new PaymentInitiated($result, $tx));
@@ -104,14 +115,13 @@ class TransactionRecorder
         $result = $this->normalize($result);
         $tx = null;
         $changed = true;
-        $duplicate = false;
         $refund = null;
 
         if ($this->enabled()) {
-            [$tx, $changed, $duplicate, $refund] = $this->connection()->transaction(function () use ($result, $driverName, $source) {
+            [$tx, $changed, $refund] = $this->connection()->transaction(function () use ($result, $driverName, $source) {
                 $tx = Transaction::reference($result->reference)->lockForUpdate()->first();
                 if (! $tx) {
-                    return [null, false, false, null];
+                    return [null, false, null];
                 }
 
                 if ($driverName && $tx->driver !== $driverName) {
@@ -123,7 +133,7 @@ class TransactionRecorder
                 if (in_array($result->status, [PaymentStatus::Refunded, PaymentStatus::PartiallyRefunded], true)) {
                     $refund = $this->applyProviderRefund($tx, $result, $source);
 
-                    return [$tx, $refund !== null, false, $refund];
+                    return [$tx, $refund !== null, $refund];
                 }
 
                 if ($result->status === PaymentStatus::Completed && $result->amount) {
@@ -133,15 +143,6 @@ class TransactionRecorder
                 }
 
                 $previous = $tx->status;
-                $duplicate = $result->status === PaymentStatus::Completed
-                    && $result->verified
-                    && $tx->payable_type
-                    && Transaction::query()
-                        ->where('id', '!=', $tx->id)
-                        ->where('payable_type', $tx->payable_type)
-                        ->where('payable_id', $tx->payable_id)
-                        ->where('status', PaymentStatus::Completed)
-                        ->exists();
                 $moved = $tx->transitionTo($result->status);
                 $changed = $moved && $previous !== $result->status;
                 // Only scheduled checks use up attempts; otherwise page refreshes could exhaust them.
@@ -152,7 +153,7 @@ class TransactionRecorder
                     $tx->verify_payload = Redactor::redact($result->raw);
                     $tx->save();
 
-                    return [$tx, false, $duplicate, null];
+                    return [$tx, false, null];
                 }
 
                 $tx->provider_reference = $result->providerReference ?? $tx->provider_reference;
@@ -172,14 +173,14 @@ class TransactionRecorder
                 if ($result->status === PaymentStatus::Completed && ! $result->amount) {
                     $tx->meta = array_merge($tx->meta ?? [], ['amount_unverified' => true]);
                 }
-                if ($result->verified) {
+                if ($result->verified && ! $result->status->needsRecheck()) {
                     $tx->verified_at = now();
                 }
-                if ($result->status === PaymentStatus::Completed) {
+                if ($changed && $result->status === PaymentStatus::Completed) {
                     $tx->paid_at = $result->paidAt ?? now();
                 }
-                if (in_array($result->status, [PaymentStatus::Failed, PaymentStatus::Expired], true)) {
-                    $tx->failure_reason = $result->message;
+                if (! $result->status->needsRecheck()) {
+                    $tx->failure_reason = in_array($result->status, [PaymentStatus::Failed, PaymentStatus::Expired], true) ? $result->message : null;
                 }
                 if ($result->status->needsRecheck()) {
                     $tx->next_recheck_at = $this->nextRecheck($tx->attempts, $tx->driver);
@@ -190,16 +191,18 @@ class TransactionRecorder
                     $tx->next_recheck_at = null;
                 }
                 $tx->save();
-                $this->recordHistory($tx, $previous, $source);
+                if ($changed) {
+                    $this->recordHistory($tx, $previous, $source);
+                }
 
-                return [$tx, $changed, $duplicate, null];
+                return [$tx, $changed, null];
             });
         }
 
         if ($refund) {
             event(new RefundProcessed($refund, $tx));
         }
-        if ($duplicate) {
+        if ($tx && $changed && $tx->status === PaymentStatus::Completed && $this->isDuplicate($tx)) {
             event(new DuplicatePayment($result, $tx));
         }
         if ($changed) {
@@ -211,6 +214,49 @@ class TransactionRecorder
 
         if ($tx && $tx->status->needsRecheck() && $tx->next_recheck_at) {
             $this->queueRecheck($tx);
+        }
+
+        return $tx;
+    }
+
+    /** Runs after the commit, so two attempts finishing together cannot both miss each other. */
+    protected function isDuplicate(Transaction $tx): bool
+    {
+        return $tx->payable_type !== null && Transaction::query()
+            ->whereKeyNot($tx->id)
+            ->where('payable_type', $tx->payable_type)
+            ->where('payable_id', $tx->payable_id)
+            ->whereIn('status', [PaymentStatus::Completed, PaymentStatus::PartiallyRefunded])
+            ->exists();
+    }
+
+    /** Leave a payment open for a person to resolve once its automatic checks are used up. */
+    public function markUnresolved(string $reference): ?Transaction
+    {
+        [$tx, $isNew, $changed] = $this->connection()->transaction(function () use ($reference) {
+            $tx = Transaction::reference($reference)->lockForUpdate()->first();
+            if (! $tx || ! $tx->status->needsRecheck()) {
+                return [$tx, false, false];
+            }
+            $previous = $tx->status;
+            $isNew = $tx->failure_reason !== self::UNRESOLVED;
+            $changed = $previous !== PaymentStatus::Ambiguous;
+            $tx->status = PaymentStatus::Ambiguous;
+            $tx->failure_reason = self::UNRESOLVED;
+            $tx->next_recheck_at = null;
+            $tx->save();
+            if ($changed) {
+                $this->recordHistory($tx, $previous, 'recheck');
+            }
+
+            return [$tx, $isNew, $changed];
+        });
+
+        if ($isNew) {
+            event(new PaymentUnresolved(new PaymentResult($tx->status, $tx->provider, $tx->reference, $tx->provider_reference, $tx->money(), message: self::UNRESOLVED), $tx));
+        }
+        if ($changed) {
+            event(new QrStatusChanged($tx->reference, $tx->status));
         }
 
         return $tx;
@@ -294,8 +340,8 @@ class TransactionRecorder
     }
 
     /**
-     * A payment only counts as completed or refunded when verified, and a completed one only when the provider either reported the amount
-     * or is known to report none (meta['amount_unverified']). Anything else stays open for a recheck.
+     * A payment only counts as completed or refunded when verified, and a completed one only when
+     * the provider either reported the amount or is known to report none (meta['amount_unverified']). Anything else stays open for a recheck.
      */
     public function normalize(PaymentResult $result): PaymentResult
     {

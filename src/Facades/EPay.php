@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Anil\EPay\DTO\PaymentResult confirm(string $reference, string|Provider|null $driver = null, array $context = [])
  * @method static \Anil\EPay\DTO\QrPayload qr(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null)
  * @method static \Anil\EPay\DTO\RefundResult refund(string $reference, ?\Anil\EPay\DTO\Money $amount = null, ?string $reason = null, array $meta = [])
+ * @method static string newReference(string|Provider|null $driver = null, string $prefix = '')
  * @method static array available(?\Anil\EPay\DTO\Money $amount = null)
  * @method static \Anil\EPay\Contracts\PaymentGateway withCredentials(string $name, array $credentials)
  * @method static array checkoutJson(\Anil\EPay\DTO\PaymentRequest $request, string|\Anil\EPay\Enums\Provider|null $driver = null, mixed $payable = null)

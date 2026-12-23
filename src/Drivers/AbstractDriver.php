@@ -98,6 +98,17 @@ abstract class AbstractDriver implements PaymentGateway
         return [];
     }
 
+    /**
+     * The provider's published limits in paisa; null means none is known. An application can replace
+     * them with min_amount_paisa and max_amount_paisa in the driver's config.
+     *
+     * @return array{0: ?int, 1: ?int} minimum and maximum
+     */
+    public function amountLimits(): array
+    {
+        return [null, null];
+    }
+
     /** True when this webhook cannot be checked by signature, so the IP allowlist may decide instead. */
     public function acceptsUnsignedWebhook(Request $request): bool
     {

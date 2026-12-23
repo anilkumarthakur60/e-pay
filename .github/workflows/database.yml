@@ -1,0 +1,62 @@
+name: Databases
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: mysql:8.0
+            driver: mysql
+            port: 3306
+            health: mysqladmin ping -h 127.0.0.1 -uepay -pepay
+          - image: mariadb:11
+            driver: mariadb
+            port: 3306
+            health: healthcheck.sh --connect --innodb_initialized
+          - image: postgres:16
+            driver: pgsql
+            port: 5432
+            health: pg_isready -U epay -d epay_test
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_DATABASE: epay_test
+          MYSQL_USER: epay
+          MYSQL_PASSWORD: epay
+          MYSQL_ROOT_PASSWORD: root
+          POSTGRES_DB: epay_test
+          POSTGRES_USER: epay
+          POSTGRES_PASSWORD: epay
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        options: >-
+          --health-cmd="${{ matrix.health }}"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      EPAY_TEST_DB: ${{ matrix.driver }}
+      EPAY_TEST_DB_PORT: ${{ matrix.port }}
+      EPAY_TEST_DB_PASSWORD: epay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pcntl, posix, pdo_mysql, pdo_pgsql
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      # Separate runs: the database tests commit their rows, the feature tests roll back.
+      - run: ./vendor/bin/pest tests/Database
+      - run: ./vendor/bin/pest tests/Feature --compact

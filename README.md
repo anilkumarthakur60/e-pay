@@ -71,7 +71,7 @@ Event::listen(PaymentSucceeded::class, function (PaymentSucceeded $e) {
 });
 ```
 
-Events: `PaymentInitiated`, `PaymentSucceeded`, `PaymentFailed`, `PaymentCancelled`, `PaymentPending`, `RefundProcessed`. Each fires once per state transition.
+Events: `PaymentInitiated`, `PaymentSucceeded`, `PaymentFailed`, `PaymentCancelled`, `PaymentPending`, `PaymentUnresolved`, `DuplicatePayment`, `RefundProcessed`, `RefundFailed`. Each fires once per state transition.
 
 ### Confirming manually
 
@@ -89,6 +89,18 @@ $schedule->command('epay:recheck')->everyFiveMinutes();
 ```
 
 Automatic rechecks need a running queue worker. The first is queued at checkout and they continue until the payment is resolved or all six are used; the payment is then left `ambiguous` for manual review. With the `sync` queue connection nothing is queued, so the scheduled `epay:recheck` command is the only recheck.
+
+### References and limits
+
+`EPay::newReference('connectips', 'INV-')` returns a unique reference the driver accepts. Checkout refuses a reference, amount or currency the provider would reject before anything is sent. Khalti's published limits are built in; set your own per driver in `config/epay.php`:
+
+```php
+'esewa' => [
+    // ...
+    'min_amount_paisa' => 1000,
+    'max_amount_paisa' => 10000000,
+],
+```
 
 ## Choosing a driver
 

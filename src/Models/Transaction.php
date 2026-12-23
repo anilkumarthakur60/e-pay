@@ -128,7 +128,13 @@ class Transaction extends Model
 
     public function scopeDueForRecheck(Builder $q): Builder
     {
-        return $this->scopePending($q)->where(fn ($w) => $w->whereNull('next_recheck_at')->orWhere('next_recheck_at', '<=', now()));
+        return $this->scopePending($q)->where('next_recheck_at', '<=', now());
+    }
+
+    /** Open payments with no automatic check left. */
+    public function scopeNeedsReview(Builder $q): Builder
+    {
+        return $this->scopePending($q)->whereNull('next_recheck_at');
     }
 
     public function scopeReference(Builder $q, string $reference): Builder

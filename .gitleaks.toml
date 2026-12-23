@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test credentials the providers publish, and a certificate made for the tests"
+paths = ['''^test-credential\.md$''', '''^tests/''']
+regexes = ['''8gBm/:&EnhH\.1/q''', '''a7e3512f5032480a83137793cb2021dc''', '''urhYBpW\+9sl8NjBb/ek3fzy0OqdXAQAlQw4TWUo92v8=''']

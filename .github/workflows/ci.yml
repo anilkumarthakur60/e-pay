@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
@@ -12,18 +15,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - php: '8.2'
-            laravel: '12.*'
-          - php: '8.3'
-            laravel: '12.*'
-          - php: '8.3'
-            laravel: '13.*'
-          - php: '8.4'
-            laravel: '12.*'
-          - php: '8.4'
-            laravel: '13.*'
-          - php: '8.5'
+        php: ['8.2', '8.3', '8.4', '8.5']
+        laravel: ['12.*', '13.*']
+        exclude:
+          - php: '8.2' # Laravel 13 needs PHP 8.3
             laravel: '13.*'
     steps:
       - uses: actions/checkout@v4
@@ -31,40 +26,40 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: mbstring, intl, pdo_sqlite
-          coverage: pcov
-      - run: composer validate --strict
-      - run: composer require --no-update "illuminate/support:${{ matrix.laravel }}" "illuminate/http:${{ matrix.laravel }}" "illuminate/database:${{ matrix.laravel }}" "illuminate/contracts:${{ matrix.laravel }}"
-      - run: composer update --prefer-dist --no-interaction --prefer-stable
-      - run: ./vendor/bin/pint --test
-      - run: ./vendor/bin/phpstan analyse --no-progress
+          coverage: none
+      - run: composer require --no-update --no-interaction "illuminate/contracts:${{ matrix.laravel }}" "illuminate/database:${{ matrix.laravel }}" "illuminate/http:${{ matrix.laravel }}" "illuminate/support:${{ matrix.laravel }}"
+      - run: composer update --prefer-dist --no-interaction
       - run: ./vendor/bin/pest --compact
 
-  coverage:
-    name: Target coverage
+  quality:
+    name: Style, static analysis and coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
           extensions: mbstring, intl, pdo_sqlite
           coverage: pcov
+      - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
+      - run: ./vendor/bin/pint --test
+      - run: ./vendor/bin/phpstan analyse --no-progress
       - run: ./vendor/bin/pest --coverage-clover=coverage.xml --compact
       - run: php .github/scripts/check-coverage.php coverage.xml 90
 
   clean-install:
-    name: Clean Laravel install
+    name: New Laravel ${{ matrix.laravel }} application
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        laravel: ['12', '13']
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
-          extensions: mbstring, intl
-      - run: composer install --no-interaction --prefer-dist
-      - run: mkdir -p /tmp/epay-clean
-      - run: composer create-project laravel/laravel /tmp/epay-clean --prefer-dist --no-interaction
-      - run: cd /tmp/epay-clean && composer config repositories.epay path "$GITHUB_WORKSPACE" && composer require anil/e-pay:@dev --no-interaction
-      - run: cd /tmp/epay-clean && php artisan epay:install --migrate
-      - run: cd /tmp/epay-clean && php artisan epay:check --all
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite
+          coverage: none
+      - run: .github/scripts/clean-install.sh "$RUNNER_TEMP/app" ${{ matrix.laravel }}

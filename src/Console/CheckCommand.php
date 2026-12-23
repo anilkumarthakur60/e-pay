@@ -10,6 +10,18 @@ use Throwable;
 
 class CheckCommand extends Command
 {
+    /** Test credentials that providers publish (see test-credential.md); anyone can use these. */
+    private const PUBLISHED = [
+        'product_code' => ['EPAYTEST'],
+        'merchant_code' => ['NBQM', 'fonepay123'],
+        'secret_key' => [
+            '8gBm/:&EnhH.1/q',
+            'a7e3512f5032480a83137793cb2021dc',
+            'fonepay',
+            'urhYBpW+9sl8NjBb/ek3fzy0OqdXAQAlQw4TWUo92v8=',
+        ],
+    ];
+
     protected $signature = 'epay:check {driver?* : Instance names to check (default: all with credentials)} {--all : Include instances with no credentials} {--ping : Test provider reachability without creating a payment}';
 
     protected $description = 'Validate e-pay configuration: required keys, PFX files, live/sandbox mode';
@@ -54,29 +66,23 @@ class CheckCommand extends Command
                 if ($driver->mode()->isLive() && app()->environment(['local', 'testing'])) {
                     $this->warn("    ! {$name} is in LIVE mode while APP_ENV=".app()->environment());
                 }
-                if ($driver->mode()->isLive()) {
-                    $published = in_array($cfg['secret_key'] ?? null, [
-                        '8gBm/:&EnhH.1/q',
-                        'live_secret_key_test',
-                    ], true);
-                    if ($published) {
-                        $failed++;
-                        $this->error("    ! {$name} is using a published test credential in live mode.");
-                    }
+                if ($driver->mode()->isLive() && $this->usesPublishedCredential($cfg)) {
+                    $failed++;
+                    $this->error("    ! {$name} is using a published test credential in live mode.");
                 }
                 foreach (['pfx_path', 'private_key_path', 'certificate_path'] as $key) {
-                    $path = $cfg[$key] ?? null;
-                    if (! $path || ! is_string($path) || ! is_file($path)) {
+                    $path = is_string($cfg[$key] ?? null) ? realpath($cfg[$key]) : false;
+                    if (! $path || ! is_file($path)) {
                         continue;
                     }
-                    $perms = fileperms($path) & 0777;
-                    if (($perms & 0077) !== 0) {
+                    // Windows does not report POSIX permissions.
+                    if (PHP_OS_FAMILY !== 'Windows' && (fileperms($path) & 0077) !== 0) {
                         $failed++;
-                        $this->error("    ! {$key} for {$name} is readable by other users (mode ".decoct($perms).').');
+                        $this->error("    ! {$key} for {$name} is readable by other users (mode ".decoct(fileperms($path) & 0777).').');
                     }
-                    if (str_starts_with(str_replace('\\', '/', realpath($path) ?: $path), public_path())) {
+                    if ($this->isWebAccessible($path)) {
                         $failed++;
-                        $this->error("    ! {$key} for {$name} is stored under public/.");
+                        $this->error("    ! {$key} for {$name} is stored in a public directory.");
                     }
                 }
             } catch (ConfigurationException $e) {
@@ -100,5 +106,28 @@ class CheckCommand extends Command
         $this->info('All checked drivers are configured.');
 
         return self::SUCCESS;
+    }
+
+    protected function usesPublishedCredential(array $config): bool
+    {
+        foreach (self::PUBLISHED as $key => $values) {
+            if (in_array($config[$key] ?? null, $values, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function isWebAccessible(string $path): bool
+    {
+        foreach ([public_path(), storage_path('app/public')] as $directory) {
+            $directory = realpath($directory);
+            if ($directory && str_starts_with($path, $directory.DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

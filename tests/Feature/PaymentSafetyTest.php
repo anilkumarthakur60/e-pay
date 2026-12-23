@@ -261,7 +261,7 @@ it('does not loop when the queue connection is sync', function () {
 
 it('includes not-found payments in the epay:recheck scan', function () {
     startFake('SAFE-12');
-    payment('SAFE-12')->update(['status' => 'not_found']);
+    payment('SAFE-12')->update(['status' => 'not_found', 'next_recheck_at' => now()]);
 
     expect(Transaction::dueForRecheck()->count())->toBe(1);
 });

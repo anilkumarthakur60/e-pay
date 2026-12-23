@@ -55,9 +55,17 @@ class KhaltiDriver extends AbstractDriver implements SupportsRefund
 {
     public const MIN_AMOUNT_PAISA = 1000;
 
+    public const SANDBOX_MAX_AMOUNT_PAISA = 20000;
+
     public function name(): Provider
     {
         return Provider::Khalti;
+    }
+
+    /** Khalti's test environment also refuses more than Rs 200. */
+    public function amountLimits(): array
+    {
+        return [self::MIN_AMOUNT_PAISA, $this->mode->isLive() ? null : self::SANDBOX_MAX_AMOUNT_PAISA];
     }
 
     protected function capabilities(): array

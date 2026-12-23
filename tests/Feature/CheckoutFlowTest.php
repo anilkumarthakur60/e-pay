@@ -11,6 +11,7 @@ use Anil\EPay\Events\PaymentCancelled;
 use Anil\EPay\Events\PaymentInitiated;
 use Anil\EPay\Events\PaymentPending;
 use Anil\EPay\Events\PaymentSucceeded;
+use Anil\EPay\Events\PaymentUnresolved;
 use Anil\EPay\Exceptions\EPayException;
 use Anil\EPay\Exceptions\ReferenceAlreadyUsedException;
 use Anil\EPay\Facades\EPay;
@@ -101,7 +102,7 @@ it('recheck job completes a payment that settled later', function () {
 });
 
 it('recheck job leaves payment ambiguous after attempts are exhausted', function () {
-    Event::fake([PaymentPending::class]);
+    Event::fake([PaymentUnresolved::class]);
     EPay::checkout(PaymentRequest::make(Money::rupees(10), 'CO-6'), 'fake');
     $tx = Transaction::reference('CO-6')->first();
     $tx->attempts = 7;
@@ -111,7 +112,7 @@ it('recheck job leaves payment ambiguous after attempts are exhausted', function
 
     expect($tx->fresh()->status)->toBe(PaymentStatus::Ambiguous)
         ->and($tx->fresh()->verified_at)->toBeNull();
-    Event::assertDispatched(PaymentPending::class);
+    Event::assertDispatched(PaymentUnresolved::class);
 });
 
 it('cancel route leaves an unverified payment pending', function () {

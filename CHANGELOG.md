@@ -22,6 +22,11 @@
 - Webhooks are stored before processing and can be replayed with `epay:webhook-replay`; queued webhooks keep their signature headers; `EPAY_WEBHOOK_IPS` works for drivers without signatures.
 - `epay:prune` follows `EPAY_RETENTION_DAYS` and also clears webhook bodies, refund payloads and contact details in `meta`.
 - Payload encryption works on MySQL and PostgreSQL `json` columns.
+- `EPay::newReference()`, and reference, amount and currency checks before checkout and QR payments, including Khalti's published limits.
+- `DuplicatePayment` fires once. `PaymentUnresolved` and `Transaction::needsReview()` report payments whose automatic checks ran out.
+- Simultaneous requests: one history row per change, and a repeated reference always gives `ReferenceAlreadyUsedException`.
+- `epay:check` recognises every published test credential, and finds key files in public storage.
+- `GatewayContract` replaces `PaymentGatewayContract` and runs against every driver.
 - The QR page shows the code (new dependency: `bacon/bacon-qr-code`).
 - Customer email, phone and wallet fields are masked whatever the provider's key style.
 - Khalti refund API (`SupportsRefund`).

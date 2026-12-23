@@ -175,8 +175,8 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 1.1.1 **P0 Bug** — Starting a payment with an existing reference resets a paid transaction to `initiated` and replaces its provider reference. *Reproduced.* Reject a reused reference with a clear exception; never overwrite.
 - [x] 1.1.2 **P0 Improve** — Save the transaction before calling the provider, then add the provider reference. Today a database failure after the call leaves a live payment link with no record.
 - [x] 1.1.3 **P0 Feature** — Support several attempts per order: one row and one new reference per attempt, linked through `payable`.
-- [ ] 1.1.4 **P1 Feature** — Handle two successful attempts for one order: keep both and fire a duplicate-payment event so the application can refund one.
-- [ ] 1.1.5 **P1 Improve** — Generate and validate references against the chosen driver's limits before any request (connectIPS 20, Fonepay 25, MyPay at least 6, eSewa no underscore).
+- [x] 1.1.4 **P1 Feature** — Handle two successful attempts for one order: keep both and fire a duplicate-payment event so the application can refund one.
+- [x] 1.1.5 **P1 Improve** — Generate and validate references against the chosen driver's limits before any request (connectIPS 20, Fonepay 25, MyPay at least 6, eSewa no underscore).
 - [x] 1.1.6 **P1 Bug** — Store `payable_type` with `getMorphClass()` so applications using a morph map can load the relation.
 
 #### 1.2 Callbacks
@@ -201,14 +201,14 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 1.4.1 **P0 Bug** — A verified result is saved without comparing its amount. *Reproduced:* a Rs 100 transaction was completed by a verified Rs 1 result. Signed webhooks follow this path. Check amount and currency in the recorder, for every source.
 - [x] 1.4.2 **P0 Improve** — MyPay status and Fonepay QR status return no amount. Mark such results as "amount not confirmed by provider" and document the risk.
 - [x] 1.4.3 **P1 Improve** — Convert rupee strings to paisa without floats, and reject more than two decimals instead of rounding.
-- [ ] 1.4.4 **P1 Feature** — Validate each provider's minimum, maximum and supported currencies before redirecting.
+- [x] 1.4.4 **P1 Feature** — Validate each provider's minimum, maximum and supported currencies before redirecting.
 
 #### 1.5 Rechecks
 
 - [x] 1.5.1 **P0 Bug** — Automatic rechecks stop after the first pending result, although the README promises six. *Reproduced.* Queue the next one after every unresolved result.
 - [x] 1.5.2 **P0 Improve** — Schedule a recheck when a payment starts. Today a payment whose customer never returns is found only if the application schedules `epay:recheck`.
 - [x] 1.5.3 **P0 Bug** — `not_found` ends rechecking, although a provider may return it before the customer has paid. Keep checking until the payment expires.
-- [ ] 1.5.4 **P1 Improve** — Running out of rechecks is recorded as a *verified* expiry. Record it as unresolved, and report it for manual review.
+- [x] 1.5.4 **P1 Improve** — Running out of rechecks is recorded as a *verified* expiry. Record it as unresolved, and report it for manual review.
 - [x] 1.5.5 **P1 Improve** — Set recheck timing per driver, using `expires_at` where the provider returns one.
 
 #### 1.6 Webhooks
@@ -223,7 +223,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 - [x] 1.7.1 **P0 Improve** — Non-JSON provider responses are logged, and raw responses are attached to exceptions, without redaction. Redact both.
 - [x] 1.7.2 **P1 Improve** — Mask customer email, phone and wallet ID in logs.
-- [ ] 1.7.3 **P1 Improve** — `epay:check` fails when a key file is readable by other users or sits under `public/`, or when a published test credential is used in live mode.
+- [x] 1.7.3 **P1 Improve** — `epay:check` fails when a key file is readable by other users or sits under `public/`, or when a published test credential is used in live mode.
 - [x] 1.7.4 **P1 Improve** — Stop tracking the empty `.env`. It is in `.gitignore` but still in git, so real credentials added there could be committed.
 
 **Phase 1 is done when** every reproduced bug has a regression test, and forged, repeated, reordered and simultaneous callbacks cannot change a correct outcome.
@@ -241,7 +241,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 2.1.3 Long text allowed for descriptions and failure reasons
 - [x] 2.1.4 Integer, UUID or ULID keys for `payable`
 - [x] 2.1.5 Combined index for rechecks
-- [ ] 2.1.6 **P0 Improve** — Run migrations up and down on real MySQL, MariaDB and PostgreSQL. Only SQLite has been run.
+- [ ] 2.1.6 **P0 Improve** — Run migrations up and down on real MySQL, MariaDB and PostgreSQL. *MySQL 9.6 passes; MariaDB and PostgreSQL are written as CI jobs but have not run.*
 - [x] 2.1.7 **P1 Feature** — Tables for status history (1.3.4) and webhooks (1.6.3).
 
 #### 2.2 Use the new columns
@@ -356,7 +356,7 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 - [x] 4.1.1 **P0 Bug** — `extend()` accepts custom drivers, but `name()` must return the package's fixed `Provider` enum, so a new provider cannot identify itself. Use a string key and keep the enum for built-in providers.
 - [ ] 4.1.2 **P0 Improve** — Move label, channel and verification status from the enum to driver metadata, set per instance.
-- [ ] 4.1.3 **P1 Feature** — Publish a reusable contract test suite that any driver can run.
+- [x] 4.1.3 **P1 Feature** — Publish a reusable contract test suite that any driver can run.
 - [ ] 4.1.4 **P1 Improve** — Make capabilities the single source for `supports()` and `epay:drivers`, which currently work differently.
 
 #### 4.2 Application tools
@@ -385,24 +385,24 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 - [x] 5.1.1 **P0 Feature** — Support Laravel 13, the [current release](https://laravel.com/docs/13.x/releases). It needs PHP 8.3 or later.
 - [x] 5.1.2 **P0 Improve** — Require Laravel 12 or later. Laravel 11 is dropped; its security support ended in March 2026.
-- [ ] 5.1.3 **P1 Improve** — Test on PHP 8.2 to 8.5 where the Laravel version allows it.
+- [ ] 5.1.3 **P1 Improve** — Test on PHP 8.2 to 8.5 where the Laravel version allows it. *CI matrix written; not run yet.*
 
 #### 5.2 Tests
 
 - [ ] 5.2.1 **P0 Feature** — Regression tests for every Phase 1 bug.
-- [ ] 5.2.2 **P0 Feature** — Simultaneous callback, webhook and recheck tests on a real database.
-- [ ] 5.2.3 **P0 Feature** — Shared contract test for all drivers.
-- [ ] 5.2.4 **P1 Feature** — Opt-in sandbox suite using credentials from the environment.
-- [ ] 5.2.5 **P1 Improve** — Measure coverage, then require 90% for drivers, signers and the recorder.
-- [ ] 5.2.6 **P1 Feature** — Test a clean install in a new Laravel application.
+- [x] 5.2.2 **P0 Feature** — Simultaneous callback, webhook and recheck tests on a real database.
+- [x] 5.2.3 **P0 Feature** — Shared contract test for all drivers.
+- [x] 5.2.4 **P1 Feature** — Opt-in sandbox suite using credentials from the environment.
+- [x] 5.2.5 **P1 Improve** — Measure coverage, then require 90% for drivers, signers and the recorder.
+- [x] 5.2.6 **P1 Feature** — Test a clean install in a new Laravel application.
 
 #### 5.3 Automation
 
-- [ ] 5.3.1 **P0 Feature** — Continuous integration for tests, Pint, PHPStan and `composer validate`, across supported versions. None exists.
-- [ ] 5.3.2 **P0 Feature** — Database jobs for MySQL, MariaDB and PostgreSQL.
+- [ ] 5.3.1 **P0 Feature** — Continuous integration for tests, Pint, PHPStan and `composer validate`, across supported versions. *Written; GitHub Actions is not enabled, so it has not run.*
+- [ ] 5.3.2 **P0 Feature** — Database jobs for MySQL, MariaDB and PostgreSQL. *Written; not run yet.*
 - [ ] 5.3.3 **P1 Improve** — Raise PHPStan from level 5 to 8.
-- [ ] 5.3.4 **P1 Feature** — Dependency and secret scanning.
-- [ ] 5.3.5 **P2 Feature** — Scheduled sandbox check that reports provider changes.
+- [ ] 5.3.4 **P1 Feature** — Dependency and secret scanning. *Written; both scans pass locally.*
+- [ ] 5.3.5 **P2 Feature** — Scheduled sandbox check that reports provider changes. *Written; not run yet.*
 
 **Phase 5 is done when** every pull request is checked on all supported Laravel, PHP and database versions.
 

@@ -2,12 +2,14 @@
 
 namespace Anil\EPay\Support;
 
-use Anil\EPay\DTO\Money;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 final class ReferenceGenerator
 {
+    /** Fewer random characters than this would make collisions likely. */
+    private const MIN_RANDOM = 8;
+
     /**
      * Unique, URL-safe, provider-friendly reference.
      * Default length 20 fits the strictest providers (connectIPS TXNID, Fonepay PRN).
@@ -19,34 +21,32 @@ final class ReferenceGenerator
         return substr($prefix.$body, 0, $length);
     }
 
-    public static function validate(string $reference, string $driver): void
+    /** A new reference that the given driver accepts. */
+    public static function for(string $driver, string $prefix = ''): string
     {
-        $valid = match ($driver) {
-            'connectips' => strlen($reference) <= 20,
-            'fonepay' => strlen($reference) <= 25,
-            'mypay' => strlen($reference) >= 6,
-            'esewa' => ! str_contains($reference, '_'),
-            default => strlen($reference) <= 64,
-        };
-
-        if (! $valid) {
-            throw new InvalidArgumentException("Reference [{$reference}] does not meet the {$driver} reference requirements.");
+        if (strlen($prefix) > 20 - self::MIN_RANDOM) {
+            throw new InvalidArgumentException(sprintf('Reference prefix [%s] is too long: use at most %d characters.', $prefix, 20 - self::MIN_RANDOM));
         }
+        $reference = self::make(20, $prefix);
+        self::validate($reference, $driver);
+
+        return $reference;
     }
 
-    public static function validateAmount(Money $amount, array $config): void
+    public static function validate(string $reference, string $driver): void
     {
-        $currencies = $config['currencies'] ?? ['NPR'];
-        if (! in_array($amount->currency, $currencies, true)) {
-            throw new InvalidArgumentException("Currency [{$amount->currency}] is not supported by this provider.");
+        [$min, $max] = match ($driver) {
+            'connectips', 'npi' => [1, 20],
+            'fonepay', 'nepalpayqr' => [1, 25],
+            'mypay' => [6, 64],
+            default => [1, 64],
+        };
+        $length = strlen($reference);
+        if ($length < $min || $length > $max) {
+            throw new InvalidArgumentException("The {$driver} reference [{$reference}] must be {$min} to {$max} characters, got {$length}.");
         }
-        $min = $config['min_amount_paisa'] ?? null;
-        $max = $config['max_amount_paisa'] ?? null;
-        if ($min !== null && $amount->paisa < (int) $min) {
-            throw new InvalidArgumentException("Amount is below this provider's minimum.");
-        }
-        if ($max !== null && $amount->paisa > (int) $max) {
-            throw new InvalidArgumentException("Amount is above this provider's maximum.");
+        if ($driver === 'esewa' && ! preg_match('/^[A-Za-z0-9-]+$/', $reference)) {
+            throw new InvalidArgumentException("The esewa reference [{$reference}] may only contain letters, digits and dashes.");
         }
     }
 }

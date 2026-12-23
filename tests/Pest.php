@@ -1,8 +1,10 @@
 <?php
 
+use Anil\EPay\Tests\DatabaseTestCase;
 use Anil\EPay\Tests\TestCase;
 
-uses(TestCase::class)->in('Unit', 'Feature');
+uses(TestCase::class)->in('Unit', 'Feature', 'Sandbox');
+uses(DatabaseTestCase::class)->in('Database');
 
 function jsonFixture(string $path): array
 {

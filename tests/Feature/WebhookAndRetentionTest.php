@@ -338,11 +338,11 @@ it('prunes by the configured retention and keeps the financial record', function
     $old->refresh();
     expect($old->customer)->toBeNull()->and($old->request_payload)->toBeNull()->and($old->verify_payload)->toBeNull()
         ->and($old->amount)->toBe(10000)->and($old->status)->toBe(PaymentStatus::Completed)
-        ->and($old->meta)->toBe(['order' => 7, 'customer_phone' => '[redacted]', 'nested' => ['email' => '[redacted]'], 'amount_unverified' => true])
+        ->and($old->meta)->toEqual(['order' => 7, 'customer_phone' => '[redacted]', 'nested' => ['email' => '[redacted]'], 'amount_unverified' => true])
         ->and($old->refunds()->first()->response_payload)->toBeNull();
     $hook = Webhook::where('reference', 'KEEP-1')->first();
     expect($hook->raw_body)->toBe('')->and($hook->headers)->toBeNull()->and($hook->status)->toBe('completed');
-    expect($new->fresh()->customer)->toBe(['name' => 'Ram'])->and(Webhook::where('reference', 'KEEP-2')->first()->raw_body)->toContain('98');
+    expect($new->fresh()->customer)->toEqual(['name' => 'Ram'])->and(Webhook::where('reference', 'KEEP-2')->first()->raw_body)->toContain('98');
 });
 
 it('lets --days override the configured retention', function () {

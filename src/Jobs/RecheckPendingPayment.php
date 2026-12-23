@@ -24,7 +24,8 @@ class RecheckPendingPayment implements ShouldBeUniqueUntilProcessing, ShouldQueu
     /** Releases the lock if a queued job is lost, so later checks are not blocked forever. */
     public int $uniqueFor = 172800;
 
-    public function __construct(public readonly string $reference) {}
+    /** @param bool $force check even when the automatic checks are used up, because someone asked for it */
+    public function __construct(public readonly string $reference, public readonly bool $force = false) {}
 
     public function handle(EPayManager $manager, TransactionRecorder $recorder): void
     {
@@ -34,8 +35,8 @@ class RecheckPendingPayment implements ShouldBeUniqueUntilProcessing, ShouldQueu
         }
 
         $limit = count($recorder->backoff($tx->driver));
-        if ($tx->attempts >= $limit) {
-            $this->giveUp($tx, $recorder);
+        if ($tx->attempts >= $limit && ! $this->force) {
+            $recorder->markUnresolved($tx->reference);
 
             return;
         }
@@ -51,24 +52,12 @@ class RecheckPendingPayment implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
         $tx = $recorder->recordResult($result, $tx->driver, 'recheck');
         if ($tx && $tx->status->needsRecheck() && $tx->attempts >= $limit) {
-            $this->giveUp($tx, $recorder);
+            $recorder->markUnresolved($tx->reference);
         }
-    }
-
-    protected function giveUp(Transaction $tx, TransactionRecorder $recorder): void
-    {
-        $recorder->recordResult(new PaymentResult(
-            PaymentStatus::Ambiguous,
-            $tx->provider,
-            $tx->reference,
-            $tx->provider_reference,
-            verified: false,
-            message: 'Recheck attempts exhausted; manual review required',
-        ), $tx->driver);
     }
 
     public function uniqueId(): string
     {
-        return $this->reference;
+        return $this->reference.($this->force ? ':force' : '');
     }
 }

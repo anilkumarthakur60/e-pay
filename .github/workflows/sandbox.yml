@@ -1,9 +1,14 @@
-name: Opt-in provider sandbox
+name: Provider sandboxes
 
+# Set the repository variable EPAY_SANDBOX_TESTS to 1 to turn this on. A failure means a provider changed or is
+# down; GitHub emails whoever last edited the schedule. Providers without secrets are skipped.
 on:
   workflow_dispatch:
   schedule:
     - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
 
 jobs:
   sandbox:
@@ -13,9 +18,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite
+          coverage: none
       - run: composer install --no-interaction --prefer-dist
-      - run: EPAY_SANDBOX_TESTS=1 EPAY_SANDBOX_DRIVER="${{ vars.EPAY_SANDBOX_DRIVER }}" ./vendor/bin/pest tests/SandboxTest.php --compact
+      - run: ./vendor/bin/pest tests/Sandbox
         env:
-          ESEWA_PRODUCT_CODE: ${{ secrets.ESEWA_PRODUCT_CODE }}
-          ESEWA_SECRET_KEY: ${{ secrets.ESEWA_SECRET_KEY }}
+          KHALTI_SECRET_KEY: ${{ secrets.KHALTI_SANDBOX_SECRET_KEY }}
+          FONEPAY_PID: ${{ secrets.FONEPAY_SANDBOX_PID }}
+          FONEPAY_SECRET_KEY: ${{ secrets.FONEPAY_SANDBOX_SECRET_KEY }}
