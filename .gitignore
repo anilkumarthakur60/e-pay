@@ -4,3 +4,7 @@ composer.lock
 .phpunit.cache
 .env
 /.idea
+
+/docs/node_modules
+/docs/.vitepress/cache
+/docs/.vitepress/dist

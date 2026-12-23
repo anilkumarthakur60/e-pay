@@ -48,6 +48,22 @@ jobs:
       - run: ./vendor/bin/pest --coverage-clover=coverage.xml --compact
       - run: php .github/scripts/check-coverage.php coverage.xml 90
 
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci
+      - run: npm run build # fails on a broken link
+
   clean-install:
     name: New Laravel ${{ matrix.laravel }} application
     runs-on: ubuntu-latest

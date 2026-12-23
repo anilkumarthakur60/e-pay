@@ -28,7 +28,7 @@ Audited October 2026. "Verified" means the endpoint, fields, signature and statu
 
 ## Known gaps not implemented
 
-- Cybersource transaction detail lookup, void and reversal, one-click tokens.
+- Cybersource transaction detail lookup and one-click tokens. Void and reversal exist but have not been tried with a bank.
 - eSewa token API and optional `properties[...]` fields.
 - Fonepay and NepalPay QR websocket status channels.
 - NPI payouts (would be a separate, non-checkout driver).

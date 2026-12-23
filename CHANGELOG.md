@@ -54,4 +54,5 @@
 - New columns `net_amount`, `settled_at` and `payment_link_id` on `epay_transactions`, and a new table `epay_payment_links`.
 - A malformed unsigned webhook gets 401 instead of a server error.
 - Livewire and Inertia examples.
+- Documentation site built with VitePress, in `docs`.
 - Runnable example: an order with retry and refund.
