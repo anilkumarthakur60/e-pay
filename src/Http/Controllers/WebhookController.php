@@ -2,20 +2,21 @@
 
 namespace Anil\EPay\Http\Controllers;
 
+use Anil\EPay\Contracts\PaymentGateway;
 use Anil\EPay\Contracts\SupportsWebhook;
-use Anil\EPay\DTO\PaymentResult;
-use Anil\EPay\Enums\PaymentStatus;
+use Anil\EPay\Drivers\AbstractDriver;
 use Anil\EPay\EPayManager;
+use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\EPayException;
 use Anil\EPay\Jobs\ProcessWebhook;
 use Anil\EPay\Models\Transaction;
-use Anil\EPay\Support\Redactor;
+use Anil\EPay\Models\Webhook;
 use Anil\EPay\Support\TransactionRecorder;
+use Anil\EPay\Support\WebhookProcessor;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 class WebhookController extends Controller
@@ -23,116 +24,72 @@ class WebhookController extends Controller
     public function __construct(
         protected EPayManager $manager,
         protected TransactionRecorder $recorder,
+        protected WebhookProcessor $processor,
     ) {}
 
     public function __invoke(Request $request, string $driver): JsonResponse
     {
-        $gateway = $this->manager->driver($driver);
+        try {
+            $gateway = $this->manager->driver($driver);
+        } catch (ConfigurationException $e) {
+            report($e);
+
+            return response()->json(['message' => 'Unknown driver.'], 404);
+        }
 
         if (! $gateway instanceof SupportsWebhook) {
             return response()->json(['message' => 'Webhooks not supported for this driver.'], 404);
         }
 
-        if (! $gateway->verifyWebhookSignature($request)) {
+        if (! $gateway->verifyWebhookSignature($request) && ! $this->isAllowedUnsigned($gateway, $request)) {
             return response()->json(['message' => 'Invalid signature.'], 401);
         }
 
-        $reference = $gateway->referenceFromCallback($request->all());
-        $tx = $reference && $this->recorder->enabled() ? Transaction::reference($reference)->first() : null;
-        if ($tx) {
-            try {
-                $this->manager->assertSameMode($tx, $gateway);
-            } catch (EPayException $e) {
-                report($e);
-
-                return response()->json(['ok' => false, 'message' => 'Payment mode mismatch.'], 422);
-            }
-        }
-
-        $dedupKey = hash('sha256', $driver.'|'.$request->getContent());
-        $existing = DB::table('epay_webhooks')->where('dedup_key', $dedupKey)->first();
-        if ($existing) {
-            $payload = $existing->response_payload ? json_decode($existing->response_payload, true) : ['ok' => true, 'status' => $existing->status];
-
-            return response()->json($payload);
-        }
-
-        if ($queue = config('epay.webhooks.queue')) {
-            ProcessWebhook::dispatch($driver, $request->all())
-                ->onQueue($queue);
-
-            $response = ['ok' => true, 'status' => 'queued'];
-            $this->storeWebhook($dedupKey, $driver, new PaymentResult(
-                PaymentStatus::Ambiguous,
-                $gateway->name(),
-                (string) ($gateway->referenceFromCallback($request->all()) ?? ''),
-            ), $request, $response);
-
-            return response()->json($response);
-        }
-
         try {
-            $result = $gateway->handleWebhook($request);
-            // Webhook payloads are trusted only when signed; drivers mark verified accordingly.
-            $verified = $result->verified ? $result : $gateway->verify($result->reference, null, ['provider_reference' => $result->providerReference, 'webhook' => $request->all()]);
-            $this->recorder->recordCallback($result->reference, $request->all());
-            $this->recorder->recordResult($verified, $driver, 'webhook');
+            if (! $this->recorder->enabled()) {
+                return response()->json($this->processor->handle($driver, $request)[1]);
+            }
 
-            // Some providers (NepalPay QR) expect a signed acknowledgement body built by the driver.
-            if (isset($result->meta['webhook_response']) && is_array($result->meta['webhook_response'])) {
-                $response = $result->meta['webhook_response'];
-                $this->storeWebhook($dedupKey, $driver, $result, $request, $response);
+            $reference = $gateway->referenceFromCallback($request->all());
+            $webhook = Webhook::receive($driver, $request, $reference);
+            if ($webhook->isHandled()) {
+                return response()->json($webhook->response_payload);
+            }
+
+            $tx = $reference ? Transaction::reference($reference)->first() : null;
+            if ($tx) {
+                $this->manager->assertSameMode($tx, $gateway);
+            }
+
+            $queue = config('epay.webhooks.queue');
+            if ($queue && ! ($gateway instanceof AbstractDriver && $gateway->webhookNeedsReply())) {
+                $response = ['ok' => true, 'status' => Webhook::QUEUED];
+                $webhook->update(['status' => Webhook::QUEUED, 'response_payload' => $response]);
+                ProcessWebhook::dispatch($webhook->id)->onQueue($queue);
 
                 return response()->json($response);
             }
 
-            $response = ['ok' => true, 'status' => $verified->status->value];
-            $this->storeWebhook($dedupKey, $driver, $verified, $request, $response);
-
-            return response()->json($response);
+            return response()->json($this->processor->process($webhook, $request));
         } catch (EPayException $e) {
             report($e);
 
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        } catch (ConnectionException $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => 'The provider could not be reached. Send this again later.'], 503);
         }
     }
 
-    protected function storeWebhook(string $dedupKey, string $driver, $result, Request $request, array $response): void
-    {
-        DB::table('epay_webhooks')->insert([
-            'id' => (string) Str::ulid(),
-            'dedup_key' => $dedupKey,
-            'driver' => $driver,
-            'reference' => $result->reference,
-            'raw_body' => $request->getContent(),
-            'headers' => json_encode(Redactor::redact($this->safeWebhookHeaders($request))),
-            'status' => $result->status->value,
-            'response_payload' => json_encode($response),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-    }
-
-    protected function safeWebhookHeaders(Request $request): array
-    {
-        $allowed = ['content-type', 'x-request-id', 'x-provider', 'x-provider-event'];
-        $safe = [];
-        foreach ($allowed as $header) {
-            if ($request->headers->has($header)) {
-                $safe[$header] = $request->headers->get($header);
-            }
-        }
-
-        return $safe;
-    }
-
-    protected function ipAllowed(?string $ip): bool
+    /** The allowlist covers drivers that cannot check a signature. It never excuses one that failed. */
+    protected function isAllowedUnsigned(PaymentGateway $gateway, Request $request): bool
     {
         $list = config('epay.webhooks.ip_allowlist', []);
-        if (! $ip || $list === []) {
-            return false;
-        }
 
-        return IpUtils::checkIp($ip, $list);
+        return $list !== []
+            && $gateway instanceof AbstractDriver
+            && $gateway->acceptsUnsignedWebhook($request)
+            && IpUtils::checkIp((string) $request->ip(), $list);
     }
 }

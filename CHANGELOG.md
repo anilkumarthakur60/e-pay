@@ -18,6 +18,10 @@
 - POST callbacks work on Laravel 12 (CSRF exclusion).
 - Callbacks, webhooks, rechecks and refunds are refused when the driver's mode differs from the payment's.
 - Unverified drivers need `allow_live` for live mode in every environment, including renamed instances and `withCredentials()`. Verification of Cybersource banks is per bank.
+- Refunds reported by the provider are recorded, and all refunds appear in the status history.
+- Webhooks are stored before processing and can be replayed with `epay:webhook-replay`; queued webhooks keep their signature headers; `EPAY_WEBHOOK_IPS` works for drivers without signatures.
+- `epay:prune` follows `EPAY_RETENTION_DAYS` and also clears webhook bodies, refund payloads and contact details in `meta`.
+- Payload encryption works on MySQL and PostgreSQL `json` columns.
 - The QR page shows the code (new dependency: `bacon/bacon-qr-code`).
 - Customer email, phone and wallet fields are masked whatever the provider's key style.
 - Khalti refund API (`SupportsRefund`).

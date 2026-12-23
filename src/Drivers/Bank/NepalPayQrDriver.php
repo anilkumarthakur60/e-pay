@@ -341,8 +341,7 @@ class NepalPayQrDriver extends AbstractNchlDriver implements SupportsQr, Support
      */
     public function verifyWebhookSignature(Request $request): bool
     {
-        $user = (string) $this->cfg('webhook_username', '');
-        if ($user !== '' && ! hash_equals($user.':'.(string) $this->cfg('webhook_password', ''), (string) $request->getUser().':'.(string) $request->getPassword())) {
+        if (! $this->hasValidWebhookCredentials($request)) {
             $this->log('warning', 'Webhook Basic auth mismatch');
 
             return false;
@@ -362,6 +361,24 @@ class NepalPayQrDriver extends AbstractNchlDriver implements SupportsQr, Support
         }
 
         return $verifier->verifyBase64(self::webhookMessage($payload), $signature);
+    }
+
+    public function acceptsUnsignedWebhook(Request $request): bool
+    {
+        return $this->nchlVerifier() === null && $this->hasValidWebhookCredentials($request);
+    }
+
+    public function webhookNeedsReply(): bool
+    {
+        return true;
+    }
+
+    protected function hasValidWebhookCredentials(Request $request): bool
+    {
+        $user = (string) $this->cfg('webhook_username', '');
+
+        return $user === ''
+            || hash_equals($user.':'.(string) $this->cfg('webhook_password', ''), (string) $request->getUser().':'.(string) $request->getPassword());
     }
 
     /** "merchantBillNo,merchantId,merchantName,paymentRef,channel,payerMobile,sessionNo" (official §7.7). */

@@ -2,6 +2,7 @@
 
 namespace Anil\EPay\Models;
 
+use Anil\EPay\Casts\Payload;
 use Anil\EPay\DTO\Money;
 use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\Enums\Provider;
@@ -50,11 +51,11 @@ class Transaction extends Model
 
     protected $casts = [
         'status' => PaymentStatus::class,
-        'customer' => 'array',
-        'meta' => 'array',
-        'request_payload' => 'array',
-        'callback_payload' => 'array',
-        'verify_payload' => 'array',
+        'customer' => Payload::class,
+        'meta' => Payload::class,
+        'request_payload' => Payload::class,
+        'callback_payload' => Payload::class,
+        'verify_payload' => Payload::class,
         'attempts' => 'integer',
         'amount' => 'integer',
         'fee' => 'integer',
@@ -64,18 +65,6 @@ class Transaction extends Model
         'expires_at' => 'datetime',
         'refunded_amount' => 'integer',
     ];
-
-    public function getCasts(): array
-    {
-        $casts = parent::getCasts();
-        if (config('epay.retention.encrypt_customer_payloads', false)) {
-            foreach (['customer', 'meta', 'request_payload', 'callback_payload', 'verify_payload'] as $column) {
-                $casts[$column] = 'encrypted:array';
-            }
-        }
-
-        return $casts;
-    }
 
     public function getTable(): string
     {

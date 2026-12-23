@@ -252,6 +252,11 @@ class NpiDriver extends AbstractNchlDriver implements SupportsWebhook
         return $verifier->verifyBase64(self::webhookMessage($payload), $bodySig);
     }
 
+    public function acceptsUnsignedWebhook(Request $request): bool
+    {
+        return $this->nchlVerifier() === null;
+    }
+
     /** Canonical string a body-embedded webhook signature covers. ⚠ confirm with NCHL NPI docs */
     public static function webhookMessage(array $payload): string
     {

@@ -2,38 +2,30 @@
 
 namespace Anil\EPay\Jobs;
 
-use Anil\EPay\Contracts\SupportsWebhook;
-use Anil\EPay\EPayManager;
-use Anil\EPay\Support\TransactionRecorder;
+use Anil\EPay\Models\Webhook;
+use Anil\EPay\Support\WebhookProcessor;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Http\Request;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
 
+/** Carries only the stored webhook's id, so no customer data is written to the queue. */
 class ProcessWebhook implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable;
 
-    public function __construct(
-        public readonly string $driver,
-        public readonly array $payload,
-    ) {}
+    public int $tries = 3;
 
-    public function handle(EPayManager $manager, TransactionRecorder $recorder): void
+    /** @var array<int, int> */
+    public array $backoff = [30, 300];
+
+    public function __construct(public readonly string $webhookId) {}
+
+    public function handle(WebhookProcessor $processor): void
     {
-        $gateway = $manager->driver($this->driver);
-        if (! $gateway instanceof SupportsWebhook) {
-            return;
+        $webhook = Webhook::find($this->webhookId);
+        if ($webhook && ! $webhook->isPruned()) {
+            $processor->process($webhook);
         }
-
-        $request = Request::create('/', 'POST', $this->payload);
-        $result = $gateway->handleWebhook($request);
-        $verified = $result->verified
-            ? $result
-            : $gateway->verify($result->reference, null, ['provider_reference' => $result->providerReference, 'webhook' => $this->payload]);
-        $recorder->recordCallback($result->reference, $this->payload);
-        $recorder->recordResult($verified, $this->driver, 'webhook');
     }
 }

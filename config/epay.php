@@ -69,7 +69,7 @@ return [
 
     'webhooks' => [
         // Providers without signed webhooks are only accepted from these IPs/CIDRs.
-        'ip_allowlist' => array_filter(explode(',', (string) env('EPAY_WEBHOOK_IPS', ''))),
+        'ip_allowlist' => array_values(array_filter(array_map('trim', explode(',', (string) env('EPAY_WEBHOOK_IPS', ''))))),
         'queue' => env('EPAY_WEBHOOK_QUEUE'),
     ],
 

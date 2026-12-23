@@ -33,7 +33,7 @@ class StatusCommand extends Command
             ['Provider reference', $tx->provider_reference],
         ]);
 
-        $history = DB::table('epay_status_history')
+        $history = DB::connection($tx->getConnectionName())->table('epay_status_history')
             ->where('transaction_id', $tx->id)->orderBy('created_at')->get();
         if ($history->isNotEmpty()) {
             $this->table(['From', 'To', 'Source', 'Time'], $history->map(fn ($row) => [
@@ -42,7 +42,7 @@ class StatusCommand extends Command
         }
 
         try {
-            $provider = $manager->confirm($reference);
+            $provider = $manager->confirm($reference, context: ['force_refresh' => true]);
             $this->line('Provider status: '.$provider->status->value);
         } catch (\Throwable $e) {
             $this->warn('Provider check failed: '.$e->getMessage());

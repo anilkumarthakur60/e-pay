@@ -17,6 +17,7 @@ use Anil\EPay\Support\Redactor;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -95,6 +96,18 @@ abstract class AbstractDriver implements PaymentGateway
     public function requiredConfig(): array
     {
         return [];
+    }
+
+    /** True when this webhook cannot be checked by signature, so the IP allowlist may decide instead. */
+    public function acceptsUnsignedWebhook(Request $request): bool
+    {
+        return false;
+    }
+
+    /** True when the provider reads the result in the webhook response, so it cannot be queued. */
+    public function webhookNeedsReply(): bool
+    {
+        return false;
     }
 
     public function status(string $reference, array $context = []): PaymentResult

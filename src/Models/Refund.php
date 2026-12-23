@@ -2,6 +2,7 @@
 
 namespace Anil\EPay\Models;
 
+use Anil\EPay\Casts\Payload;
 use Anil\EPay\Enums\RefundStatus;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -30,7 +31,7 @@ class Refund extends Model
         'status' => RefundStatus::class,
         'amount' => 'integer',
         'refunded_at' => 'datetime',
-        'response_payload' => 'array',
+        'response_payload' => Payload::class,
     ];
 
     public function getTable(): string

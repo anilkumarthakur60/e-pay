@@ -10,6 +10,7 @@ use Anil\EPay\Console\PruneCommand;
 use Anil\EPay\Console\RecheckCommand;
 use Anil\EPay\Console\RefundCommand;
 use Anil\EPay\Console\StatusCommand;
+use Anil\EPay\Console\WebhookReplayCommand;
 use Anil\EPay\Contracts\PaymentGateway;
 use Illuminate\Support\ServiceProvider;
 
@@ -58,6 +59,7 @@ class EPayServiceProvider extends ServiceProvider
                 PruneCommand::class,
                 MakeDriverCommand::class,
                 StatusCommand::class,
+                WebhookReplayCommand::class,
             ]);
         }
     }

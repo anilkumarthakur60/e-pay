@@ -193,7 +193,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 1.3.1 **P0 Bug** — `cancelled`, `failed` and `expired` can never become `completed`, so a late confirmed payment is ignored. Allow that move only for a verified result with a matching amount.
 - [x] 1.3.2 **P0 Bug** — Results are saved without a lock, so a callback, webhook and recheck arriving together can each fire `PaymentSucceeded`. Lock the row, re-read it, and fire events after commit.
 - [x] 1.3.3 **P1 Improve** — `confirm()` on a completed transaction returns the stored result without another provider call, with an option to force a refresh.
-- [ ] 1.3.4 **P1 Feature** — Keep a history of status changes with source (callback, webhook, recheck, manual) and time.
+- [x] 1.3.4 **P1 Feature** — Keep a history of status changes with source (callback, webhook, recheck, manual) and time.
 - [x] 1.3.5 **P1 Bug** — The recheck job defines a unique ID but does not implement `ShouldBeUnique`, so duplicate jobs can run.
 
 #### 1.4 Amounts
@@ -215,9 +215,9 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 - [x] 1.6.1 **P0 Bug** — An allowlisted IP address bypasses a *failed* signature check, even for providers that sign. Use the allowlist only for drivers without signatures.
 - [x] 1.6.2 **P1 Bug** — Webhooks share the limit of 60 requests a minute per IP. A provider sending from one address could be blocked. Give webhooks a separate, higher limit.
-- [ ] 1.6.3 **P1 Feature** — Store each webhook once with its raw body and outcome, acknowledge repeats, and allow replay.
-- [ ] 1.6.4 **P1 Improve** — Process webhooks on a queue where the provider does not need the result in the response.
-- [ ] 1.6.5 **P2 Improve** — Support IPv6 ranges in the allowlist.
+- [x] 1.6.3 **P1 Feature** — Store each webhook once with its raw body and outcome, acknowledge repeats, and allow replay.
+- [x] 1.6.4 **P1 Improve** — Process webhooks on a queue where the provider does not need the result in the response.
+- [x] 1.6.5 **P2 Improve** — Support IPv6 ranges in the allowlist.
 
 #### 1.7 Secrets and personal data
 
@@ -259,7 +259,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 2.3.4 **P0 Bug** — `RefundProcessed` is documented but never fired. Fire it on success, and add `RefundFailed`.
 - [x] 2.3.5 **P0 Improve** — Treat a timeout as unknown, not failed, so a retry cannot refund twice.
 - [x] 2.3.6 **P1 Feature** — Record manual refunds made in a provider dashboard, for drivers without a refund API.
-- [ ] 2.3.7 **P1 Feature** — Detect refunds reported by provider status checks, such as eSewa's full and partial refund statuses.
+- [x] 2.3.7 **P1 Feature** — Detect refunds reported by provider status checks, such as eSewa's full and partial refund statuses.
 - [x] 2.3.8 **P1 Feature** — `epay:refund` command with confirmation.
 
 #### 2.4 QR payments
@@ -271,8 +271,8 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 #### 2.5 Retention
 
-- [ ] 2.5.1 **P1 Feature** — `epay:prune` to clear stored payloads and customer details after a set period, while keeping the financial record.
-- [ ] 2.5.2 **P1 Feature** — Optional encryption for customer and payload columns.
+- [x] 2.5.1 **P1 Feature** — `epay:prune` to clear stored payloads and customer details after a set period, while keeping the financial record.
+- [x] 2.5.2 **P1 Feature** — Optional encryption for customer and payload columns.
 
 **Phase 2 is done when** full, partial, repeated and timed-out refunds are tested, and the total refunded can never exceed the amount paid.
 
@@ -373,7 +373,7 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 #### 4.3 Commands
 
 - [ ] 4.3.1 **P1 Feature** — `epay:check --ping` to test reachability and authentication without creating a payment.
-- [ ] 4.3.2 **P1 Feature** — `epay:status {reference}` to show the transaction, its history and the provider's current answer.
+- [x] 4.3.2 **P1 Feature** — `epay:status {reference}` to show the transaction, its history and the provider's current answer.
 
 **Phase 4 is done when** an external package can add a provider and pass the contract tests without editing e-pay.
 

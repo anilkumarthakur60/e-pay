@@ -32,7 +32,7 @@ use Anil\EPay\Support\ReferenceGenerator;
 use Anil\EPay\Support\TransactionRecorder;
 use Closure;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use PHPUnit\Framework\Assert;
 use Throwable;
@@ -248,7 +248,7 @@ class EPayManager
     /** Record a refund made outside the package, such as in the provider's dashboard. */
     public function recordManualRefund(string $reference, ?Money $amount = null, ?string $reason = null, ?string $providerReference = null): Refund
     {
-        return DB::transaction(function () use ($reference, $amount, $reason, $providerReference) {
+        return $this->recorder()->connection()->transaction(function () use ($reference, $amount, $reason, $providerReference) {
             $tx = Transaction::reference($reference)->lockForUpdate()->first() ?? throw TransactionNotFoundException::for($reference);
             $this->assertRefundable($tx);
             $refundAmount = $this->refundableAmount($tx, $amount);
@@ -262,7 +262,7 @@ class EPayManager
                 'reason' => $reason,
                 'refunded_at' => now(),
             ]);
-            $this->applyRefund($tx, $refundAmount->paisa);
+            $this->applyRefund($tx, $refundAmount->paisa, 'manual');
 
             return $refund;
         });
@@ -325,7 +325,7 @@ class EPayManager
 
     public function refund(string $reference, ?Money $amount = null, ?string $reason = null, array $meta = []): RefundResult
     {
-        [$tx, $refund, $gateway, $amount] = DB::transaction(function () use ($reference, $amount, $reason) {
+        [$tx, $refund, $gateway, $amount] = $this->recorder()->connection()->transaction(function () use ($reference, $amount, $reason) {
             $tx = Transaction::reference($reference)->lockForUpdate()->first();
             if (! $tx) {
                 throw TransactionNotFoundException::for($reference);
@@ -339,6 +339,9 @@ class EPayManager
                 throw UnsupportedOperationException::for($gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName, 'refund');
             }
 
+            if (isset($tx->meta['refund_amount_unknown'])) {
+                throw new EPayException("The provider reported a partial refund for [{$reference}] without its amount. Record it with EPay::recordManualRefund() before refunding more.");
+            }
             $refundAmount = $this->refundableAmount($tx, $amount);
 
             $refund = Refund::create([
@@ -360,38 +363,45 @@ class EPayManager
             $result = $gateway->refund(new RefundRequest($reference, $tx->provider_reference, $amount, $reason, $meta));
         } catch (Throwable $e) {
             $unknown = $this->refundMayHaveHappened($e);
-            $refund->status = $unknown ? RefundStatus::Unknown : RefundStatus::Failed;
-            $refund->failure_reason = $e->getMessage();
-            $refund->save();
-            if (! $unknown) {
+            $settled = $this->settleRefund($refund, $unknown ? RefundStatus::Unknown : RefundStatus::Failed, ['failure_reason' => $e->getMessage()]);
+            if ($settled && ! $unknown) {
                 event(new RefundFailed(new RefundResult(false, $tx->provider, $reference, null, $amount, $e->getMessage()), $tx));
             }
 
             throw $e;
         }
 
-        DB::transaction(function () use ($tx, $refund, $result) {
-            $lockedTx = Transaction::reference($tx->reference)->lockForUpdate()->firstOrFail();
-            $refund = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
-            $refund->provider_reference = $result->refundReference;
-            $refund->status = $result->success ? RefundStatus::Completed : RefundStatus::Failed;
-            $refund->failure_reason = $result->success ? null : $result->message;
-            $refund->response_payload = Redactor::redact($result->raw);
-            $refund->refunded_at = $result->success ? now() : null;
-            $refund->save();
-
-            if ($result->success) {
-                $this->applyRefund($lockedTx, $refund->amount);
-            }
-        });
-
-        if ($result->success) {
-            event(new RefundProcessed($result, $tx->fresh()));
-        } else {
-            event(new RefundFailed($result, $tx));
+        $settled = $this->settleRefund($refund, $result->success ? RefundStatus::Completed : RefundStatus::Failed, [
+            'provider_reference' => $result->refundReference,
+            'failure_reason' => $result->success ? null : $result->message,
+            'response_payload' => Redactor::redact($result->raw),
+        ]);
+        if ($settled) {
+            event($result->success ? new RefundProcessed($result, $tx->fresh()) : new RefundFailed($result, $tx));
         }
 
         return $result;
+    }
+
+    /**
+     * Save the outcome of a refund that is still in progress. Returns false when a status check
+     * settled it while the provider call was running, so it is never applied or announced twice.
+     */
+    protected function settleRefund(Refund $refund, RefundStatus $status, array $attributes): bool
+    {
+        return $this->recorder()->connection()->transaction(function () use ($refund, $status, $attributes) {
+            $tx = Transaction::whereKey($refund->transaction_id)->lockForUpdate()->firstOrFail();
+            $refund = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
+            if ($refund->status !== RefundStatus::Pending) {
+                return false;
+            }
+            $refund->update($attributes + ['status' => $status, 'refunded_at' => $status === RefundStatus::Completed ? now() : null]);
+            if ($status === RefundStatus::Completed) {
+                $this->applyRefund($tx, $refund->amount, 'refund');
+            }
+
+            return true;
+        });
     }
 
     /** Only a clear rejection, or an error raised before the request was sent, proves no money moved. */
@@ -410,7 +420,7 @@ class EPayManager
      */
     public function resolveRefund(string $refundId, bool $succeeded, ?string $providerReference = null): Refund
     {
-        [$tx, $refund] = DB::transaction(function () use ($refundId, $succeeded, $providerReference) {
+        [$tx, $refund] = $this->recorder()->connection()->transaction(function () use ($refundId, $succeeded, $providerReference) {
             $tx = Transaction::whereKey(Refund::findOrFail($refundId)->transaction_id)->lockForUpdate()->firstOrFail();
             $refund = Refund::whereKey($refundId)->lockForUpdate()->firstOrFail();
             if (! in_array($refund->status, [RefundStatus::Pending, RefundStatus::Unknown], true)) {
@@ -421,7 +431,7 @@ class EPayManager
             $refund->refunded_at = $succeeded ? now() : null;
             $refund->save();
             if ($succeeded) {
-                $this->applyRefund($tx, $refund->amount);
+                $this->applyRefund($tx, $refund->amount, 'manual');
             }
 
             return [$tx, $refund];
@@ -433,13 +443,18 @@ class EPayManager
         return $refund;
     }
 
-    protected function applyRefund(Transaction $tx, int $paisa): void
+    protected function applyRefund(Transaction $tx, int $paisa, string $source): void
     {
+        $previous = $tx->status;
         $tx->refunded_amount += $paisa;
         $tx->status = $tx->refunded_amount >= $tx->amount
             ? PaymentStatus::Refunded
             : PaymentStatus::PartiallyRefunded;
+        if (isset($tx->meta['refund_amount_unknown'])) {
+            $tx->meta = Arr::except($tx->meta, ['refund_amount_unknown']);
+        }
         $tx->save();
+        $this->recorder()->recordHistory($tx, $previous, $source);
     }
 
     // --------------------------------------------------------------- registration

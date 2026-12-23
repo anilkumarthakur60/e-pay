@@ -13,3 +13,5 @@ Before live mode:
 - Configure queue, cache and database monitoring.
 - Add alerting for `PaymentPending`, `PaymentFailed`, `RefundFailed`, and unresolved rechecks.
 - Test cancel, decline, timeout, repeated callback, webhook and refund flows in sandbox.
+- Schedule `epay:prune` daily and set `EPAY_RETENTION_DAYS`. It clears stored payloads, webhook bodies and customer details, and keeps amounts, statuses and references.
+- Set `EPAY_ENCRYPT_CUSTOMER_PAYLOADS=true` to encrypt customer details and payloads. Existing rows stay readable. Keep old keys in `APP_PREVIOUS_KEYS` when you rotate `APP_KEY`.
