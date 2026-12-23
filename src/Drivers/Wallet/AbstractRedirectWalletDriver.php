@@ -290,7 +290,7 @@ abstract class AbstractRedirectWalletDriver extends AbstractDriver
         if ($signedNames !== [] && array_key_exists($sigField, $payload)) {
             if (! $this->signatureMatches($this->canonical($payload, $signedNames), (string) $payload[$sigField])) {
                 $this->log('warning', 'Callback signature mismatch', ['reference' => $reference]);
-                throw InvalidSignatureException::for($this->name()->value);
+                throw InvalidSignatureException::for($this->driverKey());
             }
         }
 

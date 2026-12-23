@@ -190,7 +190,8 @@ class TransactionRecorder
                 }
                 if ($result->status->needsRecheck()) {
                     $tx->next_recheck_at = $this->nextRecheck($tx->attempts, $tx->driver);
-                    if ($tx->expires_at && $tx->next_recheck_at && $tx->next_recheck_at->greaterThan($tx->expires_at)) {
+                    // Check right at the expiry. Once it has passed, keep the normal timing: the money may still arrive.
+                    if ($tx->expires_at?->isFuture() && $tx->next_recheck_at?->greaterThan($tx->expires_at)) {
                         $tx->next_recheck_at = $tx->expires_at;
                     }
                 } else {
@@ -258,10 +259,10 @@ class TransactionRecorder
             return [$tx, $isNew, $changed];
         });
 
-        if ($isNew) {
+        if ($tx && $isNew) {
             event(new PaymentUnresolved(new PaymentResult($tx->status, $tx->provider, $tx->reference, $tx->provider_reference, $tx->money(), message: self::UNRESOLVED), $tx));
         }
-        if ($changed) {
+        if ($tx && $changed) {
             event(new QrStatusChanged($tx->reference, $tx->status));
         }
 

@@ -290,7 +290,7 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
     {
         if (! $this->signer()->verify($payload)) {
             $this->log('warning', 'Callback signature mismatch', ['reference' => $this->referenceFromCallback($payload)]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         return $this->fromCallback($payload, 'callback');
@@ -312,7 +312,7 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
         $payload = $request->all();
         if (! $this->signer()->verify($payload)) {
             $this->log('warning', 'Webhook signature mismatch', ['reference' => $this->referenceFromCallback($payload)]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         return $this->fromCallback($payload, 'webhook');
@@ -454,7 +454,7 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
 
         if (is_array($callback)) {
             $this->log('warning', 'verify(): callback payload failed signature check and no REST credentials configured', ['reference' => $reference]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         throw new GatewayException('Cybersource verify requires the signed callback payload or REST API credentials');

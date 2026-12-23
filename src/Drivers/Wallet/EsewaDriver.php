@@ -126,7 +126,7 @@ class EsewaDriver extends AbstractDriver
 
         if ($signedFields === [] || $signature === '' || ! $this->signer()->verifyBase64(HmacSigner::canonical($data, $signedFields), $signature)) {
             $this->log('warning', 'Callback signature mismatch', ['reference' => $data['transaction_uuid'] ?? null]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         $status = $this->mapStatus($data['status'] ?? null);

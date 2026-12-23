@@ -2,13 +2,15 @@
 
 namespace Anil\EPay;
 
+use Anil\EPay\Contracts\PaymentGateway;
+
 /**
  * Maps driver keys to implementation classes.
  * Drivers are registered lazily: a missing class simply isn't offered.
  */
 final class DriverRegistry
 {
-    /** @return array<string, class-string> */
+    /** @return array<string, class-string<PaymentGateway>> */
     public static function all(): array
     {
         $map = [

@@ -124,7 +124,7 @@ class SctDriver extends AbstractDriver
     {
         if (! $this->checksumValid($payload, 'callback')) {
             $this->log('warning', 'Callback checksum mismatch', ['reference' => $this->referenceFromCallback($payload)]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         // Signed by SCT with the shared secret, but the status API remains the source of truth.
@@ -185,7 +185,7 @@ class SctDriver extends AbstractDriver
         // The status response carries its own checksum; reject if it is present but wrong.
         if (isset($data['checksum']) && ! $this->checksumValid($data + ['order_id' => $reference], 'status_response')) {
             $this->log('warning', 'Status response checksum mismatch', ['reference' => $reference]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         $result = $this->fromPayload($data + ['order_id' => $reference], verified: true);

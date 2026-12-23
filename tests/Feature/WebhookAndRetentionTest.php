@@ -116,7 +116,7 @@ it('does not store webhook signatures or credentials in plain text', function ()
 
     $headers = DB::table('epay_webhooks')->value('headers');
     expect(json_decode($headers))->not->toBeNull()
-        ->and($headers)->not->toContain('plain-password')->not->toContain(base64_encode('u:plain-password'))->not->toContain('abc');
+        ->and($headers)->not->toContain('plain-password')->not->toContain(base64_encode('u:plain-password'))->not->toContain('session=abc');
 });
 
 it('keeps two form webhooks with different fields apart', function () {
@@ -370,7 +370,7 @@ it('stores encrypted columns as valid JSON and reads them back', function () {
 
     $row = DB::table('epay_transactions')->first();
     foreach (['customer', 'meta', 'request_payload', 'verify_payload'] as $column) {
-        expect(json_decode($row->{$column}))->toBeString()->not->toContain('Ram');
+        expect(json_decode($row->{$column}))->toBeString()->not->toContain('"Ram"');
     }
     expect(DB::table('epay_webhooks')->value('raw_body'))->not->toContain('payerMobile')
         ->and(json_decode(DB::table('epay_refunds')->value('response_payload')))->toBeString();

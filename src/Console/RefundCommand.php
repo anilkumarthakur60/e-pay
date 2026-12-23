@@ -14,9 +14,10 @@ class RefundCommand extends Command
 
     public function handle(EPayManager $manager): int
     {
-        $reference = (string) $this->argument('reference');
-        $amount = $this->option('amount') !== null ? Money::rupees((string) $this->option('amount')) : null;
-        $reason = $this->option('reason') ? (string) $this->option('reason') : null;
+        $reference = $this->input->getArgument('reference');
+        $amount = $this->input->getOption('amount');
+        $amount = $amount === null ? null : Money::rupees($amount);
+        $reason = $this->input->getOption('reason') ?: null;
 
         if ($this->option('void')) {
             if ($amount) {

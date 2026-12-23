@@ -15,7 +15,7 @@ class StatusCommand extends Command
 
     public function handle(EPayManager $manager): int
     {
-        $reference = (string) $this->argument('reference');
+        $reference = $this->input->getArgument('reference');
         $tx = Transaction::reference($reference)->first();
         if (! $tx) {
             $this->error("Transaction [{$reference}] was not found.");

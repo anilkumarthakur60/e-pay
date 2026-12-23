@@ -44,4 +44,7 @@
 - An answer Cybersource does not document leaves a refund `unknown` instead of `failed`, so it cannot be repeated by mistake.
 - An unknown driver in the config throws `ConfigurationException` instead of `InvalidArgumentException`.
 - `EPay::available()` lists the configured methods under `EPay::fake()`, instead of only `fake`.
+- After a payment's expiry time, rechecks keep their normal timing instead of all running at once.
+- Webhooks and customer callbacks no longer share one rate-limit count.
+- A forged callback to a custom driver built on `AbstractRedirectWalletDriver` is rejected instead of causing an error.
 - Runnable example: an order with retry and refund.

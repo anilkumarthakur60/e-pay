@@ -1,9 +1,11 @@
 includes:
     - vendor/larastan/larastan/extension.neon
 parameters:
-    level: 5
+    level: 8
     paths:
         - src
     ignoreErrors:
+        # Provider payloads and driver settings have no fixed shape, so their arrays are left untyped.
+        - identifier: missingType.iterableValue
         - identifier: argument.type
           message: '#expects view-string#'

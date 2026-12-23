@@ -389,7 +389,7 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 #### 5.2 Tests
 
-- [ ] 5.2.1 **P0 Feature** — Regression tests for every Phase 1 bug.
+- [x] 5.2.1 **P0 Feature** — Regression tests for every Phase 1 bug. Checked by putting each bug back and confirming a test fails.
 - [x] 5.2.2 **P0 Feature** — Simultaneous callback, webhook and recheck tests on a real database.
 - [x] 5.2.3 **P0 Feature** — Shared contract test for all drivers.
 - [x] 5.2.4 **P1 Feature** — Opt-in sandbox suite using credentials from the environment.
@@ -400,7 +400,7 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 - [ ] 5.3.1 **P0 Feature** — Continuous integration for tests, Pint, PHPStan and `composer validate`, across supported versions. *Written; GitHub Actions is not enabled, so it has not run.*
 - [ ] 5.3.2 **P0 Feature** — Database jobs for MySQL, MariaDB and PostgreSQL. *Written; not run yet.*
-- [ ] 5.3.3 **P1 Improve** — Raise PHPStan from level 5 to 8.
+- [x] 5.3.3 **P1 Improve** — Raise PHPStan from level 5 to 8. Array contents stay untyped, because provider payloads have no fixed shape.
 - [ ] 5.3.4 **P1 Feature** — Dependency and secret scanning. *Written; both scans pass locally.*
 - [ ] 5.3.5 **P2 Feature** — Scheduled sandbox check that reports provider changes. *Written; not run yet.*
 

@@ -76,6 +76,6 @@ abstract class AbstractNchlDriver extends AbstractDriver
     /** Never let the signer or credentials leak via var_dump(). */
     public function __debugInfo(): array
     {
-        return ['provider' => $this->name()->value, 'mode' => $this->mode->value];
+        return ['provider' => $this->driverKey(), 'mode' => $this->mode->value];
     }
 }

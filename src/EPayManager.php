@@ -38,6 +38,7 @@ use Anil\EPay\Support\ReferenceGenerator;
 use Anil\EPay\Support\TransactionRecorder;
 use Closure;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
@@ -488,7 +489,11 @@ class EPayManager
 
         try {
             $request = new RefundRequest($reference, $tx->provider_reference, $amount, $reason, $meta);
-            $result = $void ? $gateway->void($request) : $gateway->refund($request);
+            $result = match (true) {
+                $void && $gateway instanceof SupportsVoid => $gateway->void($request),
+                ! $void && $gateway instanceof SupportsRefund => $gateway->refund($request),
+                default => throw UnsupportedOperationException::for($tx->driver, $void ? 'void' : 'refund'),
+            };
         } catch (Throwable $e) {
             $unknown = $this->refundMayHaveHappened($e);
             $settled = $this->settleRefund($refund, $unknown ? RefundStatus::Unknown : RefundStatus::Failed, ['failure_reason' => $e->getMessage()]);
@@ -587,7 +592,11 @@ class EPayManager
 
     // --------------------------------------------------------------- registration
 
-    /** Register an implementation class under a driver key. */
+    /**
+     * Register an implementation class under a driver key.
+     *
+     * @param  class-string<PaymentGateway>  $class
+     */
     public function register(string $driver, string $class): static
     {
         $this->drivers[$driver] = $class;
@@ -727,7 +736,11 @@ class EPayManager
         dispatch_sync(new RecheckPendingPayment($reference, force: true));
     }
 
-    /** Settle the fake payment and deliver the provider's webhook for it. */
+    /**
+     * Settle the fake payment and deliver the provider's webhook for it.
+     *
+     * @return TestResponse<JsonResponse>
+     */
     public function sendWebhook(string $reference, PaymentStatus $status = PaymentStatus::Completed): TestResponse
     {
         Assert::assertNotNull(FakeDriver::settle($reference, $status), "Fake payment [{$reference}] was not started.");

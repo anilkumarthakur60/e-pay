@@ -14,6 +14,9 @@ $csrf = array_values(array_filter([
 
 $prefix = trim(config('epay.routes.prefix', 'epay'), '/');
 $throttle = 'throttle:'.config('epay.routes.rate_limit', '60,1');
+$webhookLimit = (string) config('epay.routes.webhook_rate_limit', '300,1');
+// Laravel counts requests per address across all plain limits; the prefix gives webhooks their own count.
+$webhookThrottle = 'throttle:'.$webhookLimit.(preg_match('/^\d+,\d+$/', $webhookLimit) ? ',epay-webhook' : '');
 Route::prefix($prefix)
     ->middleware(array_merge(config('epay.routes.middleware', ['web']), [$throttle]))
     ->name('epay.')
@@ -34,7 +37,7 @@ Route::prefix($prefix)
 Route::prefix($prefix)
     ->middleware(array_merge(
         config('epay.routes.webhook_middleware', ['api']),
-        ['throttle:'.config('epay.routes.webhook_rate_limit', '300,1')]
+        [$webhookThrottle]
     ))
     ->post('webhook/{driver}/{merchant?}', WebhookController::class)
     ->where('merchant', '[A-Za-z0-9_-]{1,64}')

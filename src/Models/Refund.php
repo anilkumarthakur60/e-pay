@@ -44,6 +44,7 @@ class Refund extends Model
         return config('epay.persistence.connection') ?: parent::getConnectionName();
     }
 
+    /** @return BelongsTo<Transaction, $this> */
     public function transaction(): BelongsTo
     {
         return $this->belongsTo(Transaction::class, 'transaction_id');

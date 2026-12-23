@@ -19,6 +19,7 @@ use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\GatewayException;
 use Anil\EPay\Support\Endpoints;
 use Anil\EPay\Support\Redactor;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -278,7 +279,7 @@ abstract class AbstractDriver implements PaymentGateway
         bool $verified = false,
         ?string $message = null,
         ?Money $fee = null,
-        $paidAt = null,
+        ?CarbonInterface $paidAt = null,
         array $meta = [],
     ): PaymentResult {
         return new PaymentResult(

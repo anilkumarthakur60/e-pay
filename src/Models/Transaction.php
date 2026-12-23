@@ -77,11 +77,13 @@ class Transaction extends Model
         return config('epay.persistence.connection') ?: parent::getConnectionName();
     }
 
+    /** @return MorphTo<Model, $this> */
     public function payable(): MorphTo
     {
         return $this->morphTo();
     }
 
+    /** @return HasMany<Refund, $this> */
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class, 'transaction_id');
@@ -122,22 +124,39 @@ class Transaction extends Model
         return true;
     }
 
+    /**
+     * @param  Builder<self>  $q
+     * @return Builder<self>
+     */
     public function scopePending(Builder $q): Builder
     {
         return $q->whereIn('status', [PaymentStatus::Initiated->value, PaymentStatus::Pending->value, PaymentStatus::Ambiguous->value, PaymentStatus::NotFound->value]);
     }
 
+    /**
+     * @param  Builder<self>  $q
+     * @return Builder<self>
+     */
     public function scopeDueForRecheck(Builder $q): Builder
     {
         return $this->scopePending($q)->where('next_recheck_at', '<=', now());
     }
 
-    /** Open payments with no automatic check left. */
+    /**
+     * Open payments with no automatic check left.
+     *
+     * @param  Builder<self>  $q
+     * @return Builder<self>
+     */
     public function scopeNeedsReview(Builder $q): Builder
     {
         return $this->scopePending($q)->whereNull('next_recheck_at');
     }
 
+    /**
+     * @param  Builder<self>  $q
+     * @return Builder<self>
+     */
     public function scopeReference(Builder $q, string $reference): Builder
     {
         return $q->where('reference', $reference);

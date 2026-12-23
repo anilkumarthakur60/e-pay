@@ -45,7 +45,7 @@ class CheckCommand extends Command
             });
         }
 
-        $names = $this->argument('driver') ?: $manager->configured();
+        $names = (array) $this->argument('driver') ?: $manager->configured();
         $failed = 0;
         $skipped = 0;
 
@@ -53,6 +53,7 @@ class CheckCommand extends Command
             if (in_array($name, ['fake', 'log'], true)) {
                 continue;
             }
+            /** @var array<string, mixed> $cfg */
             $cfg = config("epay.drivers.$name", []);
             $hasAnyCredential = collect($cfg)
                 ->except(['driver', 'mode', 'acquirer', 'uses', 'response_method', 'locale', 'rest_auth', 'endpoint_override', 'qr_image', 'label', 'channel', 'logo', 'verified', 'allow_live', 'currencies', 'min_amount_paisa', 'max_amount_paisa'])

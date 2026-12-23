@@ -4,6 +4,8 @@ namespace Anil\EPay\Http\Controllers;
 
 use Anil\EPay\Drivers\Testing\FakeDriver;
 use Anil\EPay\Enums\PaymentStatus;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Cache;
@@ -11,7 +13,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class FakeCheckoutController extends Controller
 {
-    public function show(string $reference)
+    public function show(string $reference): View
     {
         $this->guard();
         $state = Cache::get(FakeDriver::CACHE_PREFIX.$reference) ?? throw new NotFoundHttpException;
@@ -23,7 +25,7 @@ class FakeCheckoutController extends Controller
         ]);
     }
 
-    public function settle(Request $request, string $reference)
+    public function settle(Request $request, string $reference): RedirectResponse
     {
         $this->guard();
         $status = PaymentStatus::tryFrom((string) $request->input('outcome')) ?? PaymentStatus::Failed;

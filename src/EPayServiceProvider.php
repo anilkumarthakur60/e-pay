@@ -37,11 +37,11 @@ class EPayServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'epay');
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'epay');
 
-        if ($this->app['config']->get('epay.routes.enabled', true)) {
+        if (config('epay.routes.enabled', true)) {
             $this->loadRoutesFrom(__DIR__.'/../routes/epay.php');
         }
 
-        if ($this->app['config']->get('epay.persistence.enabled', true)) {
+        if (config('epay.persistence.enabled', true)) {
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         }
 

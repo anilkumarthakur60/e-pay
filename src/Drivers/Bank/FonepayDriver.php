@@ -163,7 +163,7 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
 
         if ($dv === '' || ! $this->hmac()->verifyHex(HmacSigner::values($payload, self::CALLBACK_SIGNED), $dv)) {
             $this->log('warning', 'Callback signature mismatch', ['reference' => $reference, 'payload' => $payload]);
-            throw InvalidSignatureException::for($this->name()->value);
+            throw InvalidSignatureException::for($this->driverKey());
         }
 
         // PS is "true"/"false" in the kit; one public SDK documents "success"/"failure" — accept both.

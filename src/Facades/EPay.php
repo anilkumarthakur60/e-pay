@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static void assertRefunded(string $reference, ?\Anil\EPay\DTO\Money $amount = null)
  * @method static void assertNotRefunded(string $reference)
  * @method static void failNextRefund(string $message = 'Refund declined')
- * @method static \Illuminate\Testing\TestResponse sendWebhook(string $reference, \Anil\EPay\Enums\PaymentStatus $status = \Anil\EPay\Enums\PaymentStatus::Completed)
+ * @method static \Illuminate\Testing\TestResponse<\Illuminate\Http\JsonResponse> sendWebhook(string $reference, \Anil\EPay\Enums\PaymentStatus $status = \Anil\EPay\Enums\PaymentStatus::Completed)
  * @method static void settleLate(string $reference, \Anil\EPay\Enums\PaymentStatus $status = \Anil\EPay\Enums\PaymentStatus::Completed)
  * @method static void assertWebhookHandled(string $reference, ?string $driver = null)
  *
