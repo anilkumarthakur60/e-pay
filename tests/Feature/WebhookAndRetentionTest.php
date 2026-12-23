@@ -17,6 +17,7 @@ use Anil\EPay\Models\Refund;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Models\Webhook;
 use Anil\EPay\Signers\RsaSigner;
+use Anil\EPay\Tests\Support\SignedHookDriver;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -39,68 +40,60 @@ function hookStatus(string $reference): PaymentStatus
     return Transaction::reference($reference)->firstOrFail()->status;
 }
 
-function configureNpi(array $overrides = []): void
-{
-    test()->configureDriver('npi', array_merge([
-        'mode' => 'sandbox', 'merchant_id' => 'M', 'app_id' => 'A', 'app_name' => 'N', 'app_password' => 'P',
-        'pfx_path' => BANK_CERTS.'/test.pfx', 'pfx_password' => 'test1234', 'nchl_public_cert' => BANK_CERTS.'/test.cert.pem',
-    ], $overrides));
-}
-
 function bankSign(string $message): string
 {
     return RsaSigner::fromPem((string) file_get_contents(BANK_CERTS.'/test.key.pem'))->signBase64($message);
 }
 
 /** Post a webhook whose signature is in a header and covers the raw body. */
-function postNpi(string $reference, array $server = [], bool $sign = true, string $status = 'SUCCESS')
+function postHook(string $reference, array $server = [], bool $sign = true, string $status = 'SUCCESS')
 {
     $body = json_encode(['referenceId' => $reference, 'status' => $status, 'txnAmount' => 10000, 'transactionId' => 'T-1', 'payerMobile' => '9800000000']);
     if ($sign) {
-        $server['HTTP_X_NCHL_SIGNATURE'] = bankSign($body);
+        $server['HTTP_X_HOOK_SIGNATURE'] = SignedHookDriver::sign($body, 'hook-secret');
     }
 
-    return test()->call('POST', '/epay/webhook/npi', [], [], [], $server + ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
+    return test()->call('POST', '/epay/webhook/hookbank', [], [], [], $server + ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
 }
 
 // ---------------------------------------------------------------- storage and replay
 
 it('stores a webhook before processing it, so a failure is not lost', function () {
-    configureNpi();
+    test()->configureHookBank();
     hookPayment('HOOK-1', 'esewa'); // started by another driver, so processing fails
 
-    postNpi('HOOK-1')->assertStatus(422);
+    postHook('HOOK-1')->assertStatus(422);
 
     expect(Webhook::sole()->status)->toBe('failed')->and(Webhook::sole()->reference)->toBe('HOOK-1');
 });
 
 it('acknowledges a repeated webhook without processing it again', function () {
-    configureNpi();
-    hookPayment('HOOK-2', 'npi');
+    test()->configureHookBank();
+    hookPayment('HOOK-2', 'hookbank');
 
-    postNpi('HOOK-2')->assertOk();
+    postHook('HOOK-2')->assertOk();
     Transaction::reference('HOOK-2')->update(['status' => 'pending']);
-    postNpi('HOOK-2')->assertOk()->assertJson(['status' => 'completed']);
+    postHook('HOOK-2')->assertOk()->assertJson(['status' => 'completed']);
 
     expect(Webhook::count())->toBe(1)->and(hookStatus('HOOK-2'))->toBe(PaymentStatus::Pending);
 });
 
 it('processes a repeat when the first delivery failed', function () {
-    configureNpi();
+    test()->configureHookBank();
     hookPayment('HOOK-3', 'esewa');
-    postNpi('HOOK-3')->assertStatus(422);
-    Transaction::reference('HOOK-3')->update(['driver' => 'npi']);
+    postHook('HOOK-3')->assertStatus(422);
+    Transaction::reference('HOOK-3')->update(['driver' => 'hookbank']);
 
-    postNpi('HOOK-3')->assertOk();
+    postHook('HOOK-3')->assertOk();
 
     expect(hookStatus('HOOK-3'))->toBe(PaymentStatus::Completed)->and(Webhook::sole()->status)->toBe('completed');
 });
 
 it('replays a stored webhook, including its header signature', function () {
-    configureNpi();
+    test()->configureHookBank();
     hookPayment('HOOK-4', 'esewa');
-    postNpi('HOOK-4');
-    Transaction::reference('HOOK-4')->update(['driver' => 'npi']);
+    postHook('HOOK-4');
+    Transaction::reference('HOOK-4')->update(['driver' => 'hookbank']);
 
     $this->artisan('epay:webhook-replay', ['--failed' => true])->assertSuccessful();
 
@@ -108,18 +101,18 @@ it('replays a stored webhook, including its header signature', function () {
 });
 
 it('reports a replay that fails again', function () {
-    configureNpi();
+    test()->configureHookBank();
     hookPayment('HOOK-5', 'esewa');
-    postNpi('HOOK-5');
+    postHook('HOOK-5');
 
     $this->artisan('epay:webhook-replay', ['id' => [Webhook::sole()->id]])->assertFailed();
 });
 
 it('does not store webhook signatures or credentials in plain text', function () {
-    configureNpi();
-    hookPayment('HOOK-6', 'npi');
+    test()->configureHookBank();
+    hookPayment('HOOK-6', 'hookbank');
 
-    postNpi('HOOK-6', ['PHP_AUTH_USER' => 'u', 'PHP_AUTH_PW' => 'plain-password', 'HTTP_COOKIE' => 'session=abc']);
+    postHook('HOOK-6', ['PHP_AUTH_USER' => 'u', 'PHP_AUTH_PW' => 'plain-password', 'HTTP_COOKIE' => 'session=abc']);
 
     $headers = DB::table('epay_webhooks')->value('headers');
     expect(json_decode($headers))->not->toBeNull()
@@ -149,12 +142,12 @@ function signedCardWebhookFor(string $reference): array
 // ---------------------------------------------------------------- queue
 
 it('verifies a header-signed webhook when it is processed on a queue', function () {
-    configureNpi();
+    test()->configureHookBank();
     config(['epay.webhooks.queue' => 'hooks']);
-    hookPayment('HOOK-8', 'npi');
+    hookPayment('HOOK-8', 'hookbank');
     Queue::fake();
 
-    postNpi('HOOK-8')->assertOk()->assertJson(['status' => 'queued']);
+    postHook('HOOK-8')->assertOk()->assertJson(['status' => 'queued']);
     expect(hookStatus('HOOK-8'))->toBe(PaymentStatus::Pending);
     app()->call([Queue::pushed(ProcessWebhook::class)->sole(), 'handle']);
 
@@ -214,11 +207,11 @@ it('accepts an unsigned webhook only from an allowlisted address, and still asks
 ]);
 
 it('never lets the allowlist excuse a bad signature', function () {
-    configureNpi();
+    test()->configureHookBank();
     config(['epay.webhooks.ip_allowlist' => ['127.0.0.1']]);
-    hookPayment('HOOK-11', 'npi');
+    hookPayment('HOOK-11', 'hookbank');
 
-    postNpi('HOOK-11', ['HTTP_X_NCHL_SIGNATURE' => 'bm90LXZhbGlk'], sign: false)->assertStatus(401);
+    postHook('HOOK-11', ['HTTP_X_HOOK_SIGNATURE' => 'bm90LXZhbGlk'], sign: false)->assertStatus(401);
 });
 
 // ---------------------------------------------------------------- provider-side refunds

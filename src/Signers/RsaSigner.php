@@ -7,7 +7,7 @@ use OpenSSLAsymmetricKey;
 
 /**
  * SHA256withRSA signing using a PKCS#12 (.pfx) bundle or a PEM private key.
- * Used by connectIPS and NCHL NPI.
+ * Used by connectIPS and NepalPay QR.
  */
 final class RsaSigner
 {

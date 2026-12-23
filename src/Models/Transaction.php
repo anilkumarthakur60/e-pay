@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property ?array $verify_payload
  * @property ?string $failure_reason
  * @property int $attempts
+ * @property ?string $merchant
  * @property ?CarbonInterface $next_recheck_at
  * @property ?CarbonInterface $verified_at
  * @property ?CarbonInterface $paid_at

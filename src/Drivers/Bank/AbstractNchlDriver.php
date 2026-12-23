@@ -8,7 +8,7 @@ use Illuminate\Http\Client\PendingRequest;
 use InvalidArgumentException;
 
 /**
- * Shared plumbing for the NCHL family (connectIPS, NPI, NepalPay QR):
+ * Shared plumbing for the NCHL family (connectIPS, NepalPay QR):
  *  - lazily loaded SHA256withRSA signer backed by the merchant PFX
  *  - Basic auth (APPID:APP_PASSWORD) for the creditor web services
  *  - field length guards

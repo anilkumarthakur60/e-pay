@@ -15,9 +15,9 @@ class VerifyWebhookSignature
 {
     public function __construct(protected EPayManager $manager) {}
 
-    public function handle(Request $request, Closure $next, string $driver)
+    public function handle(Request $request, Closure $next, string $driver, ?string $merchant = null)
     {
-        $gateway = $this->manager->driver($driver);
+        $gateway = $this->manager->driver($driver, $merchant);
         if (! $gateway instanceof SupportsWebhook || ! $gateway->verifyWebhookSignature($request)) {
             abort(401, 'Invalid webhook signature.');
         }

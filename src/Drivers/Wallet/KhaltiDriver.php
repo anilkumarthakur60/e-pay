@@ -100,7 +100,7 @@ class KhaltiDriver extends AbstractDriver implements SupportsRefund
     {
         $total = $request->totalAmount();
         if ($total->paisa < self::MIN_AMOUNT_PAISA) {
-            throw new GatewayException(sprintf('%s: amount must be at least %d paisa (Rs %s); got %d paisa.', $this->name()->label(), self::MIN_AMOUNT_PAISA, Money::paisa(self::MIN_AMOUNT_PAISA)->toCompactString(), $total->paisa), 'amount_too_small');
+            throw new GatewayException(sprintf('%s: amount must be at least %d paisa (Rs %s); got %d paisa.', $this->driverLabel(), self::MIN_AMOUNT_PAISA, Money::paisa(self::MIN_AMOUNT_PAISA)->toCompactString(), $total->paisa), 'amount_too_small');
         }
 
         $body = [

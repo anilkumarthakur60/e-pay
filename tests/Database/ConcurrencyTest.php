@@ -10,7 +10,7 @@ use Anil\EPay\Jobs\RecheckPendingPayment;
 use Anil\EPay\Models\Refund;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Models\Webhook;
-use Anil\EPay\Signers\RsaSigner;
+use Anil\EPay\Tests\Support\SignedHookDriver;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -59,17 +59,13 @@ it('completes a payment once when callback, recheck and confirm arrive together'
 });
 
 it('stores and applies a webhook once when it is delivered several times together', function () {
-    $certs = __DIR__.'/../Fixtures/certs';
-    $this->configureDriver('npi', [
-        'mode' => 'sandbox', 'merchant_id' => 'M', 'app_id' => 'A', 'app_name' => 'N', 'app_password' => 'P',
-        'pfx_path' => $certs.'/test.pfx', 'pfx_password' => 'test1234', 'nchl_public_cert' => $certs.'/test.cert.pem',
-    ]);
-    Transaction::create(['reference' => 'RACE-2', 'driver' => 'npi', 'provider' => 'npi', 'mode' => 'sandbox', 'status' => 'pending', 'amount' => 10000, 'currency' => 'NPR']);
+    $this->configureHookBank();
+    Transaction::create(['reference' => 'RACE-2', 'driver' => 'hookbank', 'provider' => 'hookbank', 'mode' => 'sandbox', 'status' => 'pending', 'amount' => 10000, 'currency' => 'NPR']);
     $body = json_encode(['referenceId' => 'RACE-2', 'status' => 'SUCCESS', 'txnAmount' => 10000, 'transactionId' => 'T-1']);
-    $signature = RsaSigner::fromPem((string) file_get_contents($certs.'/test.key.pem'))->signBase64($body);
+    $signature = SignedHookDriver::sign($body, 'hook-secret');
 
-    $errors = $this->simultaneously(array_fill(0, 6, fn () => $this->call('POST', '/epay/webhook/npi', [], [], [],
-        ['HTTP_X_NCHL_SIGNATURE' => $signature, 'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body)->assertOk()));
+    $errors = $this->simultaneously(array_fill(0, 6, fn () => $this->call('POST', '/epay/webhook/hookbank', [], [], [],
+        ['HTTP_X_HOOK_SIGNATURE' => $signature, 'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body)->assertOk()));
 
     expect($errors)->toBe([])
         ->and($this->written('event', 'PaymentSucceeded'))->toHaveCount(1)

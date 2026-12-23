@@ -513,3 +513,56 @@ it('refuses to refund without REST credentials or a completed payment', function
     expect(fn () => cybersourceRest()->refund(new RefundRequest('ORDER-404')))
         ->toThrow(GatewayException::class, 'no completed payment');
 });
+
+// ------------------------------------------------------------------ REST: void and authorization reversal
+// Format: https://github.com/CyberSource/cybersource-rest-client-php (docs/Model/VoidPaymentRequest.md,
+// PtsV2PaymentsVoidsPost201Response.md, AuthReversalRequest.md, PtsV2PaymentsReversalsPost201Response.md)
+
+it('voids a payment by its transaction id', function (string $status, bool $success) {
+    Http::fake(['*/voids' => Http::response(['id' => 'V1', 'status' => $status], 201)]);
+
+    $result = cybersourceRest()->void(new RefundRequest('ORDER-1', '7390000000000000000001'));
+
+    expect($result->success)->toBe($success)->and($result->refundReference)->toBe('V1');
+    Http::assertSent(fn ($r) => $r->url() === 'https://apitest.cybersource.com/pts/v2/payments/7390000000000000000001/voids'
+        && $r->data() === ['clientReferenceInformation' => ['code' => 'ORDER-1']]);
+})->with([['VOIDED', true], ['CANCELLED', true], ['FAILED', false]]);
+
+it('does not guess the outcome of a void', function () {
+    Http::fake(['*/voids' => Http::response(['id' => 'V1'], 201)]);
+    cybersourceRest()->void(new RefundRequest('ORDER-1', 'T1'));
+})->throws(GatewayException::class, 'unexpected status');
+
+it('looks up the transaction id for a void when it is not known', function () {
+    Http::fake([
+        '*/searches' => Http::response(jsonFixture('card/cybersource/tss_search_found.json')),
+        '*/voids' => Http::response(['id' => 'V1', 'status' => 'VOIDED'], 201),
+    ]);
+
+    expect(cybersourceRest()->void(new RefundRequest('ORDER-1'))->success)->toBeTrue();
+    Http::assertSent(fn ($r) => str_ends_with($r->url(), '/pts/v2/payments/7390000000000000000001/voids'));
+});
+
+it('reverses an authorization with the amount processors require', function () {
+    Http::fake([
+        '*/searches' => Http::response(jsonFixture('card/cybersource/tss_search_found.json')),
+        '*/reversals' => Http::response(['id' => 'R1', 'status' => 'REVERSED'], 201),
+    ]);
+
+    $result = cybersourceRest()->reverseAuthorization('ORDER-1');
+
+    expect($result->status)->toBe(PaymentStatus::Cancelled)->and($result->providerReference)->toBe('R1');
+    Http::assertSent(fn ($r) => str_ends_with($r->url(), '/7390000000000000000001/reversals')
+        && $r['reversalInformation'] === ['amountDetails' => ['totalAmount' => '100.00', 'currency' => 'NPR']]);
+});
+
+it('does not report a reversal it cannot confirm', function () {
+    Http::fake(['*/reversals' => Http::response(['id' => 'R1', 'status' => 'SOMETHING'], 201)]);
+
+    expect(cybersourceRest()->reverseAuthorization('ORDER-1', 'T1', Money::rupees(100))->status)->toBe(PaymentStatus::Ambiguous);
+});
+
+it('does not guess the outcome of a refund', function () {
+    Http::fake(['*/refunds' => Http::response(['id' => 'R1'], 201)]);
+    cybersourceRest()->refund(new RefundRequest('ORDER-1', 'T1', Money::rupees(100)));
+})->throws(GatewayException::class, 'unexpected status');

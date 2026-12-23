@@ -4,7 +4,7 @@ The package mounts `POST /epay/webhook/{driver}`. Signed webhooks are trusted on
 
 ## Unsigned webhooks
 
-A driver that cannot check signatures (NPI or NepalPay QR without `nchl_public_cert`) is accepted only from the addresses in `EPAY_WEBHOOK_IPS`, a comma-separated list of IPv4 or IPv6 addresses and ranges:
+A driver that cannot check signatures (NepalPay QR without `nchl_public_cert`) is accepted only from the addresses in `EPAY_WEBHOOK_IPS`, a comma-separated list of IPv4 or IPv6 addresses and ranges:
 
 ```env
 EPAY_WEBHOOK_IPS=203.0.113.0/24,2001:db8::/32

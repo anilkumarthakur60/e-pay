@@ -85,7 +85,7 @@ class MyPayDriver extends AbstractDriver
     {
         if (strlen($request->reference) < self::MIN_ORDER_ID_LENGTH) {
             throw new GatewayException(
-                sprintf('%s: OrderId [%s] must be at least %d characters.', $this->name()->label(), $request->reference, self::MIN_ORDER_ID_LENGTH),
+                sprintf('%s: OrderId [%s] must be at least %d characters.', $this->driverLabel(), $request->reference, self::MIN_ORDER_ID_LENGTH),
                 'invalid_reference',
             );
         }

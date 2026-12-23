@@ -5,6 +5,7 @@ namespace Anil\EPay;
 use Anil\EPay\Contracts\PaymentGateway;
 use Anil\EPay\Contracts\SupportsQr;
 use Anil\EPay\Contracts\SupportsRefund;
+use Anil\EPay\Contracts\SupportsVoid;
 use Anil\EPay\Drivers\AbstractDriver;
 use Anil\EPay\Drivers\Testing\FakeDriver;
 use Anil\EPay\Drivers\Testing\LogDriver;
@@ -15,6 +16,7 @@ use Anil\EPay\DTO\PaymentResult;
 use Anil\EPay\DTO\QrPayload;
 use Anil\EPay\DTO\RefundRequest;
 use Anil\EPay\DTO\RefundResult;
+use Anil\EPay\Enums\Capability;
 use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\Enums\Provider;
 use Anil\EPay\Enums\RefundStatus;
@@ -26,14 +28,19 @@ use Anil\EPay\Exceptions\GatewayException;
 use Anil\EPay\Exceptions\ReferenceAlreadyUsedException;
 use Anil\EPay\Exceptions\TransactionNotFoundException;
 use Anil\EPay\Exceptions\UnsupportedOperationException;
+use Anil\EPay\Http\Controllers\WebhookController;
+use Anil\EPay\Jobs\RecheckPendingPayment;
 use Anil\EPay\Models\Refund;
 use Anil\EPay\Models\Transaction;
+use Anil\EPay\Models\Webhook;
 use Anil\EPay\Support\Redactor;
 use Anil\EPay\Support\ReferenceGenerator;
 use Anil\EPay\Support\TransactionRecorder;
 use Closure;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
 use PHPUnit\Framework\Assert;
 use Throwable;
@@ -61,6 +68,14 @@ class EPayManager
 
     protected bool $faked = false;
 
+    protected ?Closure $merchantResolver = null;
+
+    /** Platform settings that say nothing about whose account is paid. */
+    private const SHARED_WITH_MERCHANTS = [
+        'driver', 'mode', 'label', 'channel', 'logo', 'verified', 'allow_live', 'acquirer', 'currencies', 'min_amount_paisa',
+        'max_amount_paisa', 'endpoint_override', 'locale', 'rest_auth', 'response_method', 'qr_image', 'website_url', 'qr_page_url',
+    ];
+
     public function __construct(
         protected Container $app,
         protected array $config,
@@ -68,15 +83,65 @@ class EPayManager
 
     // --------------------------------------------------------------- resolution
 
-    public function driver(string|Provider|null $name = null): PaymentGateway
+    /**
+     * With a merchant, the driver is built with that merchant's credentials (see resolveMerchantUsing())
+     * and never cached, so accounts cannot be mixed up.
+     */
+    public function driver(string|Provider|null $name = null, ?string $merchant = null): PaymentGateway
     {
         $name = $name instanceof Provider ? $name->value : ($name ?? $this->getDefaultDriver());
 
+        if ($merchant !== null) {
+            return $this->resolveMerchant($name, $merchant);
+        }
         if ($this->faked) {
             return $this->instances['__fake'] ??= $this->build('fake', ['driver' => 'fake', '_name' => 'fake']);
         }
 
         return $this->instances[$name] ??= $this->resolve($name);
+    }
+
+    /**
+     * Tell the package where merchant credentials live. The callback gets the merchant and the driver name
+     * and returns that merchant's driver settings, or null when there are none.
+     *
+     * @param  Closure(string, string): ?array  $resolver
+     */
+    public function resolveMerchantUsing(Closure $resolver): static
+    {
+        $this->merchantResolver = $resolver;
+
+        return $this;
+    }
+
+    protected function resolveMerchant(string $name, string $merchant): PaymentGateway
+    {
+        if (! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $merchant)) {
+            throw new InvalidArgumentException('A merchant key may only contain letters, digits, dash and underscore, up to 64 characters.');
+        }
+        if ($this->faked) {
+            return $this->build('fake', ['driver' => 'fake', '_name' => 'fake', '_merchant' => $merchant]);
+        }
+
+        $base = $this->config['drivers'][$name] ?? throw ConfigurationException::unknownDriver($name);
+        if (in_array($base['driver'] ?? $name, ['fake', 'log'], true)) {
+            $settings = [];
+        } elseif (! $this->merchantResolver) {
+            throw new ConfigurationException('Register EPay::resolveMerchantUsing() before using merchants.');
+        } else {
+            $settings = ($this->merchantResolver)($merchant, $name)
+                ?? throw new ConfigurationException("Merchant [{$merchant}] has no settings for [{$name}].");
+        }
+
+        // Only neutral settings come from the platform. A missing credential must fail, not pay the platform.
+        $cfg = array_replace(
+            Arr::only($base, self::SHARED_WITH_MERCHANTS),
+            Arr::except($settings, ['driver', 'uses', 'allow_live', 'verified', 'endpoint_override']),
+        );
+        $cfg = ['_merchant' => $merchant] + $this->normalize($name, $cfg);
+        $this->assertAllowed($name, $cfg);
+
+        return $this->build($cfg['driver'], $cfg);
     }
 
     public function for(Provider $provider): PaymentGateway
@@ -124,7 +189,7 @@ class EPayManager
 
         // Drivers the application registered under its own key are the application's responsibility.
         $provider = Provider::tryFrom($cfg['driver']);
-        if ($live && $provider && ! $provider->isVerifiedFor($name)) {
+        if ($live && $provider && ! ($cfg['verified'] ?? $provider->isVerified())) {
             throw ConfigurationException::unverifiedDriverInLive($name);
         }
     }
@@ -135,7 +200,7 @@ class EPayManager
         $cfg['_name'] = $name;
         $cfg['mode'] = $cfg['mode'] ?? $this->config['mode'] ?? 'sandbox';
 
-        // "uses" lets an instance inherit another instance's credentials (e.g. nepalpayqr uses npi).
+        // "uses" lets an instance inherit another instance's credentials.
         if (! empty($cfg['uses']) && isset($this->config['drivers'][$cfg['uses']])) {
             $parent = $this->config['drivers'][$cfg['uses']];
             unset($parent['driver']);
@@ -150,7 +215,7 @@ class EPayManager
         if (isset($this->customCreators[$driver])) {
             return ($this->customCreators[$driver])($this->app, $cfg, $this->config);
         }
-        $class = $this->drivers[$driver] ?? throw new InvalidArgumentException("Unsupported payment driver [{$driver}].");
+        $class = $this->drivers[$driver] ?? throw ConfigurationException::unsupportedDriver($driver);
 
         return new $class($cfg, $this->config);
     }
@@ -162,14 +227,15 @@ class EPayManager
      * This is the recommended entry point for applications.
      *
      * @param  mixed  $payable  optional Eloquent model to attach (order, invoice ...)
+     * @param  ?string  $merchant  whose account receives the money; null is your own
      */
-    public function checkout(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null): PaymentRedirect
+    public function checkout(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null): PaymentRedirect
     {
         $name = $driver instanceof Provider ? $driver->value : ($driver ?? $this->getDefaultDriver());
 
-        $gateway = $this->driver($name);
+        $gateway = $this->driver($name, $merchant);
         $this->assertAcceptable($request, $gateway, $name);
-        $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable);
+        $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable, $merchant);
         $redirect = $gateway->initiate($request);
 
         if ($tx) {
@@ -254,7 +320,7 @@ class EPayManager
             );
         }
 
-        $gateway = $this->driver($name);
+        $gateway = $this->driver($name, $tx?->merchant);
         if ($tx) {
             $this->assertSameMode($tx, $gateway);
         }
@@ -276,6 +342,14 @@ class EPayManager
             throw new EPayException(
                 "Payment [{$tx->reference}] was started in [{$tx->mode}] mode, not [{$gateway->mode()->value}] mode."
             );
+        }
+    }
+
+    /** A callback or webhook must arrive at the address of the merchant whose payment it is. */
+    public function assertSameMerchant(Transaction $tx, ?string $merchant): void
+    {
+        if ($tx->merchant !== $merchant) {
+            throw new EPayException("Payment [{$tx->reference}] belongs to another merchant.");
         }
     }
 
@@ -331,22 +405,21 @@ class EPayManager
         return $this->app->make(TransactionRecorder::class);
     }
 
-    public function checkoutJson(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null): array
+    public function checkoutJson(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null): array
     {
-        return $this->checkout($request, $driver, $payable)->toArray();
+        return $this->checkout($request, $driver, $payable, $merchant)->toArray();
     }
 
-    public function qr(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null): QrPayload
+    public function qr(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null): QrPayload
     {
         $name = $driver instanceof Provider ? $driver->value : ($driver ?? $this->getDefaultDriver());
-        $gateway = $this->driver($name);
-        if (! $gateway instanceof SupportsQr) {
-            $gatewayName = $gateway->name();
-            throw UnsupportedOperationException::for($gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName, 'QR');
+        $gateway = $this->driver($name, $merchant);
+        if (! $gateway instanceof SupportsQr || ! $gateway->supports(Capability::Qr)) {
+            throw UnsupportedOperationException::for($name, 'QR (check its configuration)');
         }
         $this->assertAcceptable($request, $gateway, $name);
 
-        $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable);
+        $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable, $merchant);
         $qr = $gateway->generateQr($request);
         if ($tx) {
             $tx->provider_reference = $qr->providerReference;
@@ -360,24 +433,43 @@ class EPayManager
 
     public function refund(string $reference, ?Money $amount = null, ?string $reason = null, array $meta = []): RefundResult
     {
-        [$tx, $refund, $gateway, $amount] = $this->recorder()->connection()->transaction(function () use ($reference, $amount, $reason) {
+        return $this->returnMoney($reference, $amount, $reason, $meta, false);
+    }
+
+    /**
+     * Cancel a whole payment before the provider settles it. It is recorded like a full refund.
+     * When it is too late to void, the result is not successful and you can still refund().
+     */
+    public function void(string $reference, ?string $reason = null): RefundResult
+    {
+        return $this->returnMoney($reference, null, $reason, [], true);
+    }
+
+    protected function returnMoney(string $reference, ?Money $amount, ?string $reason, array $meta, bool $void): RefundResult
+    {
+        [$tx, $refund, $gateway, $amount] = $this->recorder()->connection()->transaction(function () use ($reference, $amount, $reason, $void) {
             $tx = Transaction::reference($reference)->lockForUpdate()->first();
             if (! $tx) {
                 throw TransactionNotFoundException::for($reference);
             }
             $this->assertRefundable($tx);
 
-            $gateway = $this->driver($tx->driver);
+            $gateway = $this->driver($tx->driver, $tx->merchant);
             $this->assertSameMode($tx, $gateway);
-            if (! $gateway instanceof SupportsRefund) {
-                $gatewayName = $gateway->name();
-                throw UnsupportedOperationException::for($gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName, 'refund');
+            if ($void && (! $gateway instanceof SupportsVoid || ! $gateway->supports(Capability::Void))) {
+                throw UnsupportedOperationException::for($tx->driver, 'void (check its configuration)');
+            }
+            if (! $void && (! $gateway instanceof SupportsRefund || ! $gateway->supports(Capability::Refund))) {
+                throw UnsupportedOperationException::for($tx->driver, 'refund (check its configuration)');
             }
 
             if (isset($tx->meta['refund_amount_unknown'])) {
                 throw new EPayException("The provider reported a partial refund for [{$reference}] without its amount. Record it with EPay::recordManualRefund() before refunding more.");
             }
             $refundAmount = $this->refundableAmount($tx, $amount);
+            if ($void && $refundAmount->paisa !== $tx->amount) {
+                throw new EPayException("Payment [{$reference}] is partly refunded, so it can no longer be voided. Refund the rest instead.");
+            }
 
             $refund = Refund::create([
                 'transaction_id' => $tx->id,
@@ -395,7 +487,8 @@ class EPayManager
         });
 
         try {
-            $result = $gateway->refund(new RefundRequest($reference, $tx->provider_reference, $amount, $reason, $meta));
+            $request = new RefundRequest($reference, $tx->provider_reference, $amount, $reason, $meta);
+            $result = $void ? $gateway->void($request) : $gateway->refund($request);
         } catch (Throwable $e) {
             $unknown = $this->refundMayHaveHappened($e);
             $settled = $this->settleRefund($refund, $unknown ? RefundStatus::Unknown : RefundStatus::Failed, ['failure_reason' => $e->getMessage()]);
@@ -410,7 +503,7 @@ class EPayManager
             'provider_reference' => $result->refundReference,
             'failure_reason' => $result->success ? null : $result->message,
             'response_payload' => Redactor::redact($result->raw),
-        ]);
+        ], $void ? 'void' : 'refund');
         if ($settled) {
             event($result->success ? new RefundProcessed($result, $tx->fresh()) : new RefundFailed($result, $tx));
         }
@@ -422,9 +515,9 @@ class EPayManager
      * Save the outcome of a refund that is still in progress. Returns false when a status check
      * settled it while the provider call was running, so it is never applied or announced twice.
      */
-    protected function settleRefund(Refund $refund, RefundStatus $status, array $attributes): bool
+    protected function settleRefund(Refund $refund, RefundStatus $status, array $attributes, string $source = 'refund'): bool
     {
-        return $this->recorder()->connection()->transaction(function () use ($refund, $status, $attributes) {
+        return $this->recorder()->connection()->transaction(function () use ($refund, $status, $attributes, $source) {
             $tx = Transaction::whereKey($refund->transaction_id)->lockForUpdate()->firstOrFail();
             $refund = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
             if ($refund->status !== RefundStatus::Pending) {
@@ -432,7 +525,7 @@ class EPayManager
             }
             $refund->update($attributes + ['status' => $status, 'refunded_at' => $status === RefundStatus::Completed ? now() : null]);
             if ($status === RefundStatus::Completed) {
-                $this->applyRefund($tx, $refund->amount, 'refund');
+                $this->applyRefund($tx, $refund->amount, $source);
             }
 
             return true;
@@ -528,12 +621,12 @@ class EPayManager
     }
 
     /** @return array<int,array{key:string,label:string,channel:string,verified:bool,logo:?string}> */
-    public function available(?Money $amount = null): array
+    public function available(?Money $amount = null, ?string $merchant = null): array
     {
         $result = [];
         foreach ($this->configured() as $name) {
             try {
-                $gateway = $this->driver($name);
+                $gateway = $this->driver($name, $merchant);
             } catch (Throwable) {
                 continue;
             }
@@ -544,7 +637,8 @@ class EPayManager
                     continue;
                 }
             }
-            $result[] = $gateway->metadata();
+            // Under fake() every method is the fake driver, but keeps its own key so your checks still work.
+            $result[] = ($this->faked ? ['key' => $name] : []) + $gateway->metadata();
         }
 
         return array_values(array_unique($result, SORT_REGULAR));
@@ -614,18 +708,42 @@ class EPayManager
         }
     }
 
+    public function assertNotRefunded(string $reference): void
+    {
+        $refunded = (int) Transaction::reference($reference)->value('refunded_amount');
+        Assert::assertSame(0, $refunded, "Payment [{$reference}] was refunded.");
+    }
+
+    /** Make the fake driver decline the next refund. */
+    public function failNextRefund(string $message = 'Refund declined'): void
+    {
+        FakeDriver::$nextRefundFailure = $message;
+    }
+
+    /** The customer paid after leaving your site: settle the fake payment and run the recheck that finds it. */
     public function settleLate(string $reference, PaymentStatus $status = PaymentStatus::Completed): void
     {
-        FakeDriver::settle($reference, $status);
+        Assert::assertNotNull(FakeDriver::settle($reference, $status), "Fake payment [{$reference}] was not started.");
+        dispatch_sync(new RecheckPendingPayment($reference, force: true));
+    }
+
+    /** Settle the fake payment and deliver the provider's webhook for it. */
+    public function sendWebhook(string $reference, PaymentStatus $status = PaymentStatus::Completed): TestResponse
+    {
+        Assert::assertNotNull(FakeDriver::settle($reference, $status), "Fake payment [{$reference}] was not started.");
+        $tx = Transaction::reference($reference)->firstOrFail();
+        $request = Request::create('/epay/webhook/fake', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode(['reference' => $reference, 'status' => $status->value]));
+
+        return TestResponse::fromBaseResponse($this->app->make(WebhookController::class)($request, $tx->driver, $tx->merchant));
     }
 
     public function assertWebhookHandled(string $reference, ?string $driver = null): void
     {
-        $tx = Transaction::reference($reference)->first();
-        Assert::assertNotNull($tx, "Webhook payment [{$reference}] was not recorded.");
-        if ($driver) {
-            Assert::assertSame($driver, $tx->driver);
-        }
+        $handled = Webhook::where('reference', $reference)
+            ->when($driver, fn ($query) => $query->where('driver', $driver))
+            ->whereNotIn('status', [Webhook::RECEIVED, Webhook::QUEUED, Webhook::FAILED])
+            ->exists();
+        Assert::assertTrue($handled, "No webhook was handled for payment [{$reference}].");
     }
 
     // --------------------------------------------------------------- passthrough

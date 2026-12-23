@@ -22,7 +22,7 @@ class WebhookProcessor
     public function process(Webhook $webhook, ?Request $request = null): array
     {
         try {
-            [$status, $response] = $this->handle($webhook->driver, $request ?? $webhook->toRequest());
+            [$status, $response] = $this->handle($webhook->driver, $request ?? $webhook->toRequest(), $webhook->headers['merchant'] ?? null);
         } catch (Throwable $e) {
             $webhook->update(['status' => Webhook::FAILED, 'response_payload' => ['ok' => false, 'message' => $e->getMessage()]]);
 
@@ -34,9 +34,9 @@ class WebhookProcessor
     }
 
     /** @return array{0: string, 1: array} the payment status and the body to answer with */
-    public function handle(string $driver, Request $request): array
+    public function handle(string $driver, Request $request, ?string $merchant = null): array
     {
-        $gateway = $this->manager->driver($driver);
+        $gateway = $this->manager->driver($driver, $merchant);
         if (! $gateway instanceof SupportsWebhook) {
             throw new EPayException("Driver [{$driver}] does not support webhooks.");
         }
@@ -44,6 +44,7 @@ class WebhookProcessor
         $result = $gateway->handleWebhook($request);
         $tx = $this->recorder->enabled() ? Transaction::reference($result->reference)->first() : null;
         if ($tx) {
+            $this->manager->assertSameMerchant($tx, $merchant);
             $this->manager->assertSameMode($tx, $gateway);
         }
         $this->recorder->recordCallback($result->reference, $request->all());

@@ -26,7 +26,7 @@ function limitedDriver(string $driver): void
         'khalti' => ['secret_key' => 'k'],
         'fonepay' => ['merchant_code' => 'M', 'secret_key' => 'k', 'qr_username' => 'u', 'qr_password' => 'p'],
         'mypay' => ['merchant_id' => 'M', 'secret_key' => 'k', 'username' => 'u', 'password' => 'p'],
-        'connectips', 'npi' => $bank + ['merchant_id' => '1', 'app_id' => 'A', 'app_name' => 'N', 'app_password' => 'P'],
+        'connectips' => $bank + ['merchant_id' => '1', 'app_id' => 'A', 'app_name' => 'N', 'app_password' => 'P'],
         'nepalpayqr' => $bank + ['acquirer_id' => '1', 'merchant_id' => 'M', 'merchant_name' => 'N', 'merchant_category_code' => '1', 'merchant_city' => 'K', 'merchant_postal_code' => '1', 'store_label' => 'S', 'user_id' => 'U', 'api_username' => 'A', 'api_password' => 'P'],
         default => [],
     });
@@ -43,7 +43,7 @@ it('refuses a reference the provider cannot accept, before anything is stored or
     Http::assertNothingSent();
     expect(Transaction::count())->toBe(0);
 })->with([
-    ['connectips', str_repeat('A', 21)], ['npi', str_repeat('A', 21)], ['fonepay', str_repeat('A', 26)], ['nepalpayqr', str_repeat('A', 26)],
+    ['connectips', str_repeat('A', 21)], ['fonepay', str_repeat('A', 26)], ['nepalpayqr', str_repeat('A', 26)],
     ['mypay', 'ABC'], ['esewa', 'ORDER_1'],
 ]);
 

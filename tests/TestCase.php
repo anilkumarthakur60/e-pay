@@ -4,6 +4,8 @@ namespace Anil\EPay\Tests;
 
 use Anil\EPay\EPayManager;
 use Anil\EPay\EPayServiceProvider;
+use Anil\EPay\Facades\EPay;
+use Anil\EPay\Tests\Support\SignedHookDriver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\URL;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -55,6 +57,13 @@ abstract class TestCase extends Orchestra
         ] + ($driver === 'pgsql' ? [] : ['collation' => 'utf8mb4_unicode_ci', 'strict' => true]);
     }
 
+    /** Add a provider that signs the raw webhook body in a header. */
+    public function configureHookBank(string $secret = 'hook-secret'): void
+    {
+        $this->configureDriver('hookbank', ['mode' => 'sandbox', 'hook_secret' => $secret]);
+        EPay::extend('hookbank', fn ($app, $config, $global) => new SignedHookDriver($config, $global));
+    }
+
     /** Set credentials for a driver instance in config. */
     public function configureDriver(string $name, array $config): void
     {
@@ -62,5 +71,6 @@ abstract class TestCase extends Orchestra
         app(EPayManager::class)->forget($name);
         // Manager caches config at construction; rebuild it.
         app()->forgetInstance(EPayManager::class);
+        EPay::clearResolvedInstances();
     }
 }

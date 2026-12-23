@@ -5,7 +5,7 @@
 - Requires Laravel 12 or later; Laravel 13 supported, Laravel 11 dropped.
 - Complete rewrite around a single `PaymentGateway` contract with a driver manager.
 - Wallets: eSewa (ePay v2), Khalti (KPG-2), IME Pay, Prabhu Pay, plus CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay via a shared redirect-wallet base.
-- Bank: connectIPS, Fonepay, NCHL NPI, NepalPay QR.
+- Bank: connectIPS, Fonepay, NepalPay QR.
 - Cards: Cybersource Secure Acceptance (NIC Asia, Himalayan, Nabil, Global IME, Siddhartha, NIMB, Laxmi Sunrise, Everest), SCT, Nepal Payment Solution.
 - `EPay::checkout()` / `EPay::confirm()` high-level API with persistence, forward-only state machine and once-per-transition events.
 - Package routes for callback, cancel, webhook and a fake checkout page for local work.
@@ -27,10 +27,21 @@
 - Simultaneous requests: one history row per change, and a repeated reference always gives `ReferenceAlreadyUsedException`.
 - `epay:check` recognises every published test credential, and finds key files in public storage.
 - `GatewayContract` replaces `PaymentGatewayContract` and runs against every driver.
+- Payments for several merchants: `EPay::resolveMerchantUsing()` and `checkout(..., merchant: 'shop-7')`. Adds a `merchant` column to `epay_transactions`.
+- Label, channel, logo and verification can be set per instance; bank cards show the bank's name.
+- `epay:drivers`, refunds and QR payments follow `supports()`, so an operation missing its credentials is refused before anything is stored.
+- `epay:check --ping` separates an unreachable provider, rejected credentials and other errors.
+- Pages and payment statuses in English and Nepali.
+- Test helpers: `sendWebhook()`, `failNextRefund()`, `assertNotRefunded()`; `settleLate()` and `assertWebhookHandled()` now check the real outcome.
 - The QR page shows the code (new dependency: `bacon/bacon-qr-code`).
 - Customer email, phone and wallet fields are masked whatever the provider's key style.
 - Khalti refund API (`SupportsRefund`).
 - Cybersource: Merchant POST URL webhook (`SupportsWebhook`), refund via REST (`SupportsRefund`), JWT shared-secret auth (`rest_auth=jwt`), `locale` default changed from `en` to `en-us` (changes the signed form).
 - Fonepay Dynamic QR (`SupportsQr`) with separate `qr_username` / `qr_password`.
 - NepalPay QR rewritten to NCHL's published generateQR / confirm-payment webhook / merchanttxnreport contract with its own credential block.
-- NCHL NPI driver kept as an unverified placeholder: the public NPI product is a payout API, not a merchant checkout.
+- Removed the unverified `npi` driver: NCHL's NPI is for transfers and payouts, not checkout. An `npi` block left in a published config is ignored; delete it.
+- `EPay::void()` and `epay:refund --void` for Cybersource cards (`SupportsVoid`). A void made in the bank's dashboard is recorded as a full refund.
+- An answer Cybersource does not document leaves a refund `unknown` instead of `failed`, so it cannot be repeated by mistake.
+- An unknown driver in the config throws `ConfigurationException` instead of `InvalidArgumentException`.
+- `EPay::available()` lists the configured methods under `EPay::fake()`, instead of only `fake`.
+- Runnable example: an order with retry and refund.

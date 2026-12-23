@@ -14,6 +14,11 @@ class ConfigurationException extends EPayException
         return new self("Payment driver [{$name}] is not configured.");
     }
 
+    public static function unsupportedDriver(string $driver): self
+    {
+        return new self("Unsupported payment driver [{$driver}].");
+    }
+
     public static function testingDriverInLive(string $name): self
     {
         return new self("Testing driver [{$name}] cannot be used in production or live mode unless allow_live=true.");

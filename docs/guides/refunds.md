@@ -10,9 +10,21 @@ Pass `null` amount for a full remaining refund. If a refund's outcome is unclear
 EPay::resolveRefund($refund->id, succeeded: true, providerReference: 'RFND-1');
 ```
 
+## Voids
+
+A void cancels a whole payment before the provider settles it, so the customer is not charged. Only Cybersource cards support it, usually on the same day.
+
+```php
+if (! EPay::void('ORDER-1', 'Wrong item')->success) {
+    EPay::refund('ORDER-1', reason: 'Wrong item');   // too late to void
+}
+```
+
+It is recorded like a full refund: the payment becomes `refunded`, `RefundProcessed` fires, and the history shows `void`. An unclear outcome blocks further refunds in the same way. From the command line: `php artisan epay:refund ORDER-1 --void`.
+
 ## Refunds made at the provider
 
-When a status check or webhook reports a full refund, the package records it and fires `RefundProcessed`. Completed payments are not checked again automatically; `php artisan epay:status {reference}` asks the provider.
+When a status check or webhook reports a full refund, or a void of a paid card payment, the package records it and fires `RefundProcessed`. Completed payments are not checked again automatically; `php artisan epay:status {reference}` asks the provider.
 
 Providers do not report the amount of a partial refund. The payment becomes `partially_refunded` with `meta['refund_amount_unknown']`, and `EPay::refund()` is blocked until you enter the amount with `EPay::recordManualRefund()`.
 

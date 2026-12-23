@@ -61,15 +61,16 @@ class Webhook extends Model
     }
 
     /** Store the delivery once. Form posts have no raw body in PHP, so their fields identify them instead. */
-    public static function receive(string $driver, Request $request, ?string $reference): self
+    public static function receive(string $driver, Request $request, ?string $reference, ?string $merchant = null): self
     {
         $body = $request->getContent() ?: json_encode($request->all(), JSON_THROW_ON_ERROR);
 
-        return self::createOrFirst(['dedup_key' => hash('sha256', $driver.'|'.$body)], [
+        return self::createOrFirst(['dedup_key' => hash('sha256', $driver.'|'.($merchant === null ? '' : $merchant.'|').$body)], [
             'driver' => $driver,
             'reference' => $reference === null ? null : substr($reference, 0, 64),
             'raw_body' => $request->getContent(),
             'headers' => [
+                'merchant' => $merchant,
                 'content-type' => $request->headers->get('content-type'),
                 'request' => self::seal($request),
             ],

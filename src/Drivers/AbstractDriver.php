@@ -3,6 +3,11 @@
 namespace Anil\EPay\Drivers;
 
 use Anil\EPay\Contracts\PaymentGateway;
+use Anil\EPay\Contracts\SupportsInstruments;
+use Anil\EPay\Contracts\SupportsQr;
+use Anil\EPay\Contracts\SupportsRefund;
+use Anil\EPay\Contracts\SupportsVoid;
+use Anil\EPay\Contracts\SupportsWebhook;
 use Anil\EPay\DTO\Money;
 use Anil\EPay\DTO\PaymentResult;
 use Anil\EPay\Enums\Capability;
@@ -51,24 +56,18 @@ abstract class AbstractDriver implements PaymentGateway
         return in_array($capability, $this->capabilities(), true);
     }
 
+    /** Built-in providers bring defaults; label, channel, verified and logo can be set per instance in config. */
     public function metadata(): array
     {
         $name = $this->name();
-        if ($name instanceof Provider) {
-            return [
-                'key' => $this->config['_name'] ?? $name->value,
-                'label' => $name->label(),
-                'channel' => $name->channel()->value,
-                'verified' => $name->isVerifiedFor($this->config['_name'] ?? $name->value),
-                'logo' => $this->config['logo'] ?? null,
-            ];
-        }
+        $provider = $name instanceof Provider ? $name : null;
+        $bank = $this->config['acquirer'] ?? null;
 
         return [
-            'key' => $this->config['_name'] ?? (string) $name,
-            'label' => $this->config['label'] ?? (string) $name,
-            'channel' => $this->config['channel'] ?? 'custom',
-            'verified' => (bool) ($this->config['verified'] ?? false),
+            'key' => $this->config['_name'] ?? $this->driverKey(),
+            'label' => $this->config['label'] ?? ($bank ? "Card ({$bank})" : ($provider ? $provider->label() : (string) $name)),
+            'channel' => $this->config['channel'] ?? ($provider ? $provider->channel()->value : 'custom'),
+            'verified' => (bool) ($this->config['verified'] ?? ($provider ? $provider->isVerified() : false)),
             'logo' => $this->config['logo'] ?? null,
         ];
     }
@@ -82,15 +81,24 @@ abstract class AbstractDriver implements PaymentGateway
 
     protected function driverLabel(): string
     {
-        $name = $this->name();
-
-        return $name instanceof Provider ? $name->label() : (string) ($this->config['label'] ?? $name);
+        return $this->metadata()['label'];
     }
 
-    /** @return Capability[] */
+    /**
+     * What supports() reports. By default everything the driver implements; override it when
+     * an operation also depends on configuration.
+     *
+     * @return Capability[]
+     */
     protected function capabilities(): array
     {
-        return [];
+        return array_values(array_filter([
+            $this instanceof SupportsRefund ? Capability::Refund : null,
+            $this instanceof SupportsVoid ? Capability::Void : null,
+            $this instanceof SupportsWebhook ? Capability::Webhook : null,
+            $this instanceof SupportsQr ? Capability::Qr : null,
+            $this instanceof SupportsInstruments ? Capability::Instruments : null,
+        ]));
     }
 
     public function requiredConfig(): array
@@ -194,7 +202,7 @@ abstract class AbstractDriver implements PaymentGateway
         $prefix = trim($this->global['routes']['prefix'] ?? 'epay', '/');
         $driverKey = $this->config['_name'] ?? $this->driverKey();
 
-        return rtrim((string) (function_exists('url') ? url('/') : ''), '/')."/{$prefix}/{$type}/{$driverKey}";
+        return rtrim((string) (function_exists('url') ? url('/') : ''), '/')."/{$prefix}/{$type}/{$driverKey}".(isset($this->config['_merchant']) ? '/'.$this->config['_merchant'] : '');
     }
 
     // ---------------------------------------------------------------- http

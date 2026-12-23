@@ -36,7 +36,7 @@ final class ReferenceGenerator
     public static function validate(string $reference, string $driver): void
     {
         [$min, $max] = match ($driver) {
-            'connectips', 'npi' => [1, 20],
+            'connectips' => [1, 20],
             'fonepay', 'nepalpayqr' => [1, 25],
             'mypay' => [6, 64],
             default => [1, 64],

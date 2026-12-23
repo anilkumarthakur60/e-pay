@@ -33,6 +33,7 @@ class FakeCheckoutController extends Controller
         $target = $status === PaymentStatus::Cancelled
             ? url("/{$prefix}/cancel/fake")
             : url("/{$prefix}/callback/fake");
+        $target .= isset($state['merchant']) ? '/'.$state['merchant'] : '';
 
         return redirect()->to($target.'?'.http_build_query([
             'reference' => $reference,

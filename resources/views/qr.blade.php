@@ -1,15 +1,15 @@
 <!doctype html>
-<html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title></head>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ __('epay::messages.payment') }}</title></head>
 <body>
 <main>
-    <h1>Payment</h1>
-    <p>Amount: NPR {{ $amount }}</p>
+    <h1>{{ __('epay::messages.payment') }}</h1>
+    <p>{{ __('epay::messages.amount') }}: NPR {{ $amount }}</p>
     @if($qrSvg)
-        <div role="img" aria-label="Payment QR code">{!! $qrSvg !!}</div>
+        <div role="img" aria-label="{{ __('epay::messages.qr_code') }}">{!! $qrSvg !!}</div>
     @endif
     @if($expiresAt)
-        <p>Expires: <span id="countdown" data-expires="{{ $expiresAt->toIso8601String() }}"></span></p>
+        <p>{{ __('epay::messages.expires') }}: <span id="countdown" data-expires="{{ $expiresAt->toIso8601String() }}"></span></p>
     @endif
 </main>
 <script>

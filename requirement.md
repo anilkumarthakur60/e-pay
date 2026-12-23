@@ -94,7 +94,7 @@ The baseline is Nepal Rastra Bank's [list of licensed operators and service prov
 |---|---|---|---|---|
 | connectIPS | Nepal Clearing House (NCHL) | `connectips` | Confirmed | 3.1 |
 | NepalPay QR | NCHL | `nepalpayqr` | Confirmed; hosts and one auth detail open | 3.1 |
-| NPI | NCHL | `npi` | Not a merchant checkout product | 3.3.11 |
+| NPI | NCHL | None | Not a merchant checkout product; driver removed | — |
 | Fonepay redirect and dynamic QR | Fonepay Payment Service | `fonepay` | Community | 3.1 |
 | NPS (OnePG) | Nepal Payment Solution | `nps` | Sandbox confirmed; live host and fields open | 3.1 |
 | SCT | SmartChoice Technologies | `sct` | Unconfirmed | 3.3.10 |
@@ -307,7 +307,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 - [x] 3.2.1 **P0 Improve** — Make JWT the default for Cybersource REST calls before HTTP Signature is withdrawn. Partial: `rest_auth=jwt` exists.
 - [ ] 3.2.2 **P1** — Certify NIC Asia, Global IME and Laxmi Sunrise.
-- [ ] 3.2.3 **P1 Feature** — Cybersource transaction lookup, void and authorisation reversal.
+- [x] 3.2.3 **P1 Feature** — Cybersource transaction lookup, void and authorisation reversal. Built to the published format; trying it with a bank belongs to 3.2.2.
 - [ ] 3.2.4 **P1** — Confirm with NIMB that it issues Secure Acceptance keys.
 - [ ] 3.2.5 **P1 Feature** — Himalayan Bank driver, from its merchant kit.
 - [ ] 3.2.6 **P1 Feature** — Nabil Bank driver, from its merchant kit.
@@ -328,7 +328,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [ ] 3.3.8 **P1** — Prabhu Pay: not on the NRB list, and its known hosts do not resolve. Confirm it still operates, or remove it.
 - [ ] 3.3.9 **P1** — PayWell: not on the NRB list. Confirm or remove.
 - [ ] 3.3.10 **P1** — SCT: confirm it offers e-commerce checkout and obtain the kit.
-- [ ] 3.3.11 **P0 Improve** — Remove the `npi` checkout driver. The public NPI product is for transfers and payouts.
+- [x] 3.3.11 **P0 Improve** — Remove the `npi` checkout driver. The public NPI product is for transfers and payouts.
 
 #### 3.4 Providers with no driver
 
@@ -355,24 +355,24 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 #### 4.1 Open the provider model (before 1.0, because it changes the contract)
 
 - [x] 4.1.1 **P0 Bug** — `extend()` accepts custom drivers, but `name()` must return the package's fixed `Provider` enum, so a new provider cannot identify itself. Use a string key and keep the enum for built-in providers.
-- [ ] 4.1.2 **P0 Improve** — Move label, channel and verification status from the enum to driver metadata, set per instance.
+- [x] 4.1.2 **P0 Improve** — Move label, channel and verification status from the enum to driver metadata, set per instance.
 - [x] 4.1.3 **P1 Feature** — Publish a reusable contract test suite that any driver can run.
-- [ ] 4.1.4 **P1 Improve** — Make capabilities the single source for `supports()` and `epay:drivers`, which currently work differently.
+- [x] 4.1.4 **P1 Improve** — Make capabilities the single source for `supports()` and `epay:drivers`, which currently work differently.
 
 #### 4.2 Application tools
 
-- [ ] 4.2.1 **P1 Feature** — `EPay::available($amount)`: configured drivers usable for an amount, with label, channel and logo.
+- [x] 4.2.1 **P1 Feature** — `EPay::available($amount)`: configured drivers usable for an amount, with label, channel and logo.
 - [x] 4.2.2 **P1 Feature** — Blade payment method selector, accessible and publishable.
 - [x] 4.2.3 **P1 Feature** — `HasPayments` trait for orders: `payments()`, `latestPayment()`, `isPaid()`.
-- [ ] 4.2.4 **P1 Feature** — Test helpers for refunds, webhooks and late payments.
-- [ ] 4.2.5 **P1 Feature** — English and Nepali translations for pages and messages.
+- [x] 4.2.4 **P1 Feature** — Test helpers for refunds, webhooks and late payments.
+- [x] 4.2.5 **P1 Feature** — English and Nepali translations for pages and messages.
 - [x] 4.2.6 **P2 Feature** — `epay:make-driver` generator.
 - [x] 4.2.7 **P2 Feature** — JSON checkout response for single-page and mobile front ends.
-- [ ] 4.2.8 **P2 Feature** — Runtime credentials for multi-merchant applications, without sharing cached driver instances.
+- [x] 4.2.8 **P2 Feature** — Runtime credentials for multi-merchant applications, without sharing cached driver instances.
 
 #### 4.3 Commands
 
-- [ ] 4.3.1 **P1 Feature** — `epay:check --ping` to test reachability and authentication without creating a payment.
+- [x] 4.3.1 **P1 Feature** — `epay:check --ping` to test reachability and authentication without creating a payment.
 - [x] 4.3.2 **P1 Feature** — `epay:status {reference}` to show the transaction, its history and the provider's current answer.
 
 **Phase 4 is done when** an external package can add a provider and pass the contract tests without editing e-pay.
@@ -412,12 +412,12 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 #### 6.1 Documentation
 
-- [ ] 6.1.1 **P0 Improve** — Correct the README where it overstates current behaviour: automatic rechecks, refund events, and the security model.
+- [x] 6.1.1 **P0 Improve** — Correct the README where it overstates current behaviour: automatic rechecks, refund events, and the security model.
 - [x] 6.1.2 **P0 Feature** — Production checklist: queue worker, scheduler, HTTPS, webhook URLs, keys and live mode.
 - [x] 6.1.3 **P0 Feature** — Public support table: provider, certification status, refunds, webhooks, last checked.
 - [x] 6.1.4 **P1 Feature** — Guides for retries, refunds, QR, webhooks and custom drivers.
 - [x] 6.1.5 **P1 Feature** — Troubleshooting guide by symptom.
-- [ ] 6.1.6 **P1 Feature** — Small example application with an order, retry and refund.
+- [x] 6.1.6 **P1 Feature** — Small example application with an order, retry and refund.
 - [x] 6.1.7 **P2 Feature** — Quick start in Nepali.
 
 #### 6.2 Project files
@@ -493,7 +493,7 @@ HMAC-SHA512 redirect and dynamic QR. Amounts in rupees. Reference up to 25 chara
 
 ### 6.8 NPI and NepalPay QR
 
-NepalPay QR has signed webhooks and a transaction report: [nepalpayqr.md](docs/providers/nepalpayqr.md). NPI is not a checkout product: [npi.md](docs/providers/npi.md) and item 3.3.11.
+NepalPay QR has signed webhooks and a transaction report: [nepalpayqr.md](docs/providers/nepalpayqr.md). NPI is not a checkout product: [npi.md](docs/providers/npi.md).
 
 ### 6.9 Cybersource Secure Acceptance
 
@@ -559,6 +559,6 @@ For tests and local work only. They must be impossible to use for a production p
 | D2 | How providers are identified | String key, with the enum kept for built-in providers | 4.1.1 |
 | D3 | Minimum Laravel version | **Decided 2026-12-22:** Laravel 12 and later | 5.1.1, 5.1.2 |
 | D4 | Unconfirmed drivers in 1.0 | Ship them marked experimental, with live mode blocked | 3.3.1 |
-| D5 | NPI driver | Remove it before 1.0 | 3.3.11 |
+| D5 | NPI driver | **Done:** removed | 3.3.11 |
 | D6 | Payments when storage is disabled | Keep as a low-level mode without rechecks, refunds or safety guarantees | Phases 1 and 2 |
 | D7 | Personal data retention period | Let the application choose; take legal advice for the documented default | 2.5.1 |

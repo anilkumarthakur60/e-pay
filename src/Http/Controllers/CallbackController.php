@@ -28,21 +28,21 @@ class CallbackController extends Controller
         protected TransactionRecorder $recorder,
     ) {}
 
-    public function success(Request $request, string $driver): RedirectResponse
+    public function success(Request $request, string $driver, ?string $merchant = null): RedirectResponse
     {
-        return $this->handle($request, $driver, false);
+        return $this->handle($request, $driver, $merchant, false);
     }
 
-    public function cancel(Request $request, string $driver): RedirectResponse
+    public function cancel(Request $request, string $driver, ?string $merchant = null): RedirectResponse
     {
-        return $this->handle($request, $driver, true);
+        return $this->handle($request, $driver, $merchant, true);
     }
 
-    protected function handle(Request $request, string $driverName, bool $cancelled): RedirectResponse
+    protected function handle(Request $request, string $driverName, ?string $merchant, bool $cancelled): RedirectResponse
     {
         $payload = array_merge($request->query(), $request->post());
         try {
-            $gateway = $this->manager->driver($driverName);
+            $gateway = $this->manager->driver($driverName, $merchant);
         } catch (ConfigurationException $e) {
             report($e);
             throw new NotFoundHttpException(previous: $e);
@@ -55,6 +55,7 @@ class CallbackController extends Controller
             $reference = $provisional?->reference ?: $reference;
             $tx = $reference && $this->recorder->enabled() ? Transaction::reference($reference)->first() : null;
             if ($tx) {
+                $this->manager->assertSameMerchant($tx, $merchant);
                 $this->manager->assertSameMode($tx, $gateway);
                 $tx = $this->recorder->recordCallback($reference, $payload);
             }

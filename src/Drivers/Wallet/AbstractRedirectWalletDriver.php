@@ -305,7 +305,7 @@ abstract class AbstractRedirectWalletDriver extends AbstractDriver
             $this->parseAmount($payload[$this->callbackField('paid_amount')] ?? null),
             $payload,
             false,
-            $native !== null ? $this->name()->label().' status: '.$native : null,
+            $native !== null ? $this->driverLabel().' status: '.$native : null,
         );
     }
 
@@ -344,7 +344,7 @@ abstract class AbstractRedirectWalletDriver extends AbstractDriver
             $actual,
             $data,
             true,
-            $status === PaymentStatus::Completed ? null : $this->name()->label().' status: '.$native,
+            $status === PaymentStatus::Completed ? null : $this->driverLabel().' status: '.$native,
             null,
             $status === PaymentStatus::Completed ? now() : null,
         );

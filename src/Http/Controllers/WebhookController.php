@@ -5,6 +5,7 @@ namespace Anil\EPay\Http\Controllers;
 use Anil\EPay\Contracts\PaymentGateway;
 use Anil\EPay\Contracts\SupportsWebhook;
 use Anil\EPay\Drivers\AbstractDriver;
+use Anil\EPay\Enums\Capability;
 use Anil\EPay\EPayManager;
 use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\EPayException;
@@ -27,17 +28,17 @@ class WebhookController extends Controller
         protected WebhookProcessor $processor,
     ) {}
 
-    public function __invoke(Request $request, string $driver): JsonResponse
+    public function __invoke(Request $request, string $driver, ?string $merchant = null): JsonResponse
     {
         try {
-            $gateway = $this->manager->driver($driver);
+            $gateway = $this->manager->driver($driver, $merchant);
         } catch (ConfigurationException $e) {
             report($e);
 
             return response()->json(['message' => 'Unknown driver.'], 404);
         }
 
-        if (! $gateway instanceof SupportsWebhook) {
+        if (! $gateway instanceof SupportsWebhook || ! $gateway->supports(Capability::Webhook)) {
             return response()->json(['message' => 'Webhooks not supported for this driver.'], 404);
         }
 
@@ -47,17 +48,18 @@ class WebhookController extends Controller
 
         try {
             if (! $this->recorder->enabled()) {
-                return response()->json($this->processor->handle($driver, $request)[1]);
+                return response()->json($this->processor->handle($driver, $request, $merchant)[1]);
             }
 
             $reference = $gateway->referenceFromCallback($request->all());
-            $webhook = Webhook::receive($driver, $request, $reference);
+            $webhook = Webhook::receive($driver, $request, $reference, $merchant);
             if ($webhook->isHandled()) {
                 return response()->json($webhook->response_payload);
             }
 
             $tx = $reference ? Transaction::reference($reference)->first() : null;
             if ($tx) {
+                $this->manager->assertSameMerchant($tx, $merchant);
                 $this->manager->assertSameMode($tx, $gateway);
             }
 

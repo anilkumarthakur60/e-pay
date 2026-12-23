@@ -223,21 +223,6 @@ return [
             'qr_password' => env('FONEPAY_QR_PASSWORD'),
         ],
 
-        // ⚠ Unverified: the public NPI spec is a member fund-transfer API (OAuth 2.0), not a merchant
-        // checkout. See docs/providers/npi.md before enabling.
-        'npi' => [
-            'driver' => 'npi',
-            'mode' => env('NPI_MODE', env('EPAY_MODE', 'sandbox')),
-            'merchant_id' => env('NPI_MERCHANT_ID'),
-            'app_id' => env('NPI_APP_ID'),
-            'app_name' => env('NPI_APP_NAME'),
-            'app_password' => env('NPI_APP_PASSWORD'),
-            'pfx_path' => env('NPI_PFX_PATH'),
-            'pfx_password' => env('NPI_PFX_PASSWORD'),
-            'nchl_public_cert' => env('NPI_NCHL_PUBLIC_CERT'), // PEM path used to verify NCHL webhooks
-            'return_url' => env('NPI_RETURN_URL'),
-        ],
-
         // NEPALPAY QR — merchant dynamic QR through NPI (doc.connectips.com → NepalPAY-QR). Own credentials.
         'nepalpayqr' => [
             'driver' => 'nepalpayqr',
@@ -272,6 +257,7 @@ return [
         'nicasia' => [
             'driver' => 'cybersource',
             'acquirer' => 'NIC Asia Bank',
+            'verified' => true,
             'mode' => env('NICASIA_MODE', env('EPAY_MODE', 'sandbox')),
             'access_key' => env('NICASIA_ACCESS_KEY'),
             'profile_id' => env('NICASIA_PROFILE_ID'),
@@ -314,6 +300,7 @@ return [
         'gibl' => [
             'driver' => 'cybersource',
             'acquirer' => 'Global IME Bank',
+            'verified' => true,
             'mode' => env('GIBL_MODE', env('EPAY_MODE', 'sandbox')),
             'access_key' => env('GIBL_ACCESS_KEY'),
             'profile_id' => env('GIBL_PROFILE_ID'),
@@ -356,6 +343,7 @@ return [
         'laxmi' => [
             'driver' => 'cybersource',
             'acquirer' => 'Laxmi Sunrise Bank',
+            'verified' => true,
             'mode' => env('LAXMI_MODE', env('EPAY_MODE', 'sandbox')),
             'access_key' => env('LAXMI_ACCESS_KEY'),
             'profile_id' => env('LAXMI_PROFILE_ID'),

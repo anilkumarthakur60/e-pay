@@ -75,7 +75,7 @@ class EsewaDriver extends AbstractDriver
     public function initiate(PaymentRequest $request): PaymentRedirect
     {
         if (! preg_match('/^[A-Za-z0-9-]+$/', $request->reference)) {
-            throw new GatewayException(sprintf('%s: transaction_uuid [%s] may only contain letters, digits and hyphens.', $this->name()->label(), $request->reference), 'invalid_reference');
+            throw new GatewayException(sprintf('%s: transaction_uuid [%s] may only contain letters, digits and hyphens.', $this->driverLabel(), $request->reference), 'invalid_reference');
         }
 
         $fields = [

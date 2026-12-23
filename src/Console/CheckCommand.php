@@ -2,10 +2,17 @@
 
 namespace Anil\EPay\Console;
 
+use Anil\EPay\Contracts\PaymentGateway;
+use Anil\EPay\DTO\Money;
+use Anil\EPay\Enums\Provider;
 use Anil\EPay\EPayManager;
 use Anil\EPay\Exceptions\ConfigurationException;
+use Anil\EPay\Support\ReferenceGenerator;
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Events\ResponseReceived;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Throwable;
 
 class CheckCommand extends Command
@@ -22,12 +29,22 @@ class CheckCommand extends Command
         ],
     ];
 
+    /** @var Collection<int, int> HTTP statuses received during the current ping */
+    private Collection $answers;
+
     protected $signature = 'epay:check {driver?* : Instance names to check (default: all with credentials)} {--all : Include instances with no credentials} {--ping : Test provider reachability without creating a payment}';
 
     protected $description = 'Validate e-pay configuration: required keys, PFX files, live/sandbox mode';
 
     public function handle(EPayManager $manager): int
     {
+        $this->answers = new Collection;
+        if ($this->option('ping')) {
+            Event::listen(ResponseReceived::class, function (ResponseReceived $event) {
+                $this->answers->push($event->response->status());
+            });
+        }
+
         $names = $this->argument('driver') ?: $manager->configured();
         $failed = 0;
         $skipped = 0;
@@ -38,7 +55,7 @@ class CheckCommand extends Command
             }
             $cfg = config("epay.drivers.$name", []);
             $hasAnyCredential = collect($cfg)
-                ->except(['driver', 'mode', 'acquirer', 'uses', 'response_method', 'locale', 'rest_auth', 'endpoint_override', 'qr_image'])
+                ->except(['driver', 'mode', 'acquirer', 'uses', 'response_method', 'locale', 'rest_auth', 'endpoint_override', 'qr_image', 'label', 'channel', 'logo', 'verified', 'allow_live', 'currencies', 'min_amount_paisa', 'max_amount_paisa'])
                 ->reject(fn ($v, $k) => str_ends_with((string) $k, '_url') || str_ends_with((string) $k, '_page'))
                 ->filter()
                 ->isNotEmpty();
@@ -54,14 +71,8 @@ class CheckCommand extends Command
                 $mode = $driver->mode()->value;
                 $metadata = $driver->metadata();
                 $this->line(sprintf('  <info>✔</info> %-12s %-26s mode=%s', $name, $metadata['label'], $mode));
-                if ($this->option('ping')) {
-                    try {
-                        $result = $driver->status('__EPAY_PING_'.Str::upper(Str::random(8)));
-                        $this->line('    · ping: provider reachable ('.$result->status->value.')');
-                    } catch (Throwable $e) {
-                        $failed++;
-                        $this->line('    <error>✘</error> ping failed: '.$e->getMessage());
-                    }
+                if ($this->option('ping') && ! $this->ping($driver)) {
+                    $failed++;
                 }
                 if ($driver->mode()->isLive() && app()->environment(['local', 'testing'])) {
                     $this->warn("    ! {$name} is in LIVE mode while APP_ENV=".app()->environment());
@@ -99,13 +110,61 @@ class CheckCommand extends Command
         }
 
         if ($failed) {
-            $this->error("{$failed} driver(s) misconfigured.");
+            $this->error("{$failed} problem(s) found.");
 
             return self::FAILURE;
         }
         $this->info('All checked drivers are configured.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Ask about a payment that does not exist. This proves the provider answers and does not reject the
+     * credentials; providers that answer without checking them cannot prove more than that.
+     */
+    protected function ping(PaymentGateway $gateway): bool
+    {
+        $this->answers = new Collection;
+        $name = $gateway->name();
+        $reference = ReferenceGenerator::for($name instanceof Provider ? $name->value : $name, 'PING');
+        $error = null;
+        try {
+            $gateway->verify($reference, Money::rupees(100), ['provider_reference' => $reference]);
+        } catch (Throwable $e) {
+            $error = $e;
+        }
+
+        $http = $this->lastStatus();
+        if ($error instanceof ConnectionException) {
+            return $this->pingResult(false, 'the provider could not be reached: '.$error->getMessage());
+        }
+        if ($http === null) {
+            $this->line('    · ping: this driver cannot be checked without a payment');
+
+            return true;
+        }
+        if (in_array($http, [401, 403], true)) {
+            return $this->pingResult(false, "the provider rejected the credentials (HTTP {$http})");
+        }
+        if ($error !== null || $http >= 500) {
+            return $this->pingResult(false, "HTTP {$http}".($error ? ': '.$error->getMessage() : ''));
+        }
+
+        return $this->pingResult(true, "the provider answered (HTTP {$http}) and did not reject the credentials");
+    }
+
+    /** Null when the driver sent nothing. */
+    protected function lastStatus(): ?int
+    {
+        return $this->answers->last();
+    }
+
+    protected function pingResult(bool $ok, string $message): bool
+    {
+        $this->line('    '.($ok ? '·' : '<error>✘</error>').' ping: '.$message);
+
+        return $ok;
     }
 
     protected function usesPublishedCredential(array $config): bool

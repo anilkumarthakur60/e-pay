@@ -1,6 +1,6 @@
 # e-pay — Nepal payment gateways for Laravel
 
-One driver-based API for every web payment channel in Nepal:
+One API for web payments in Nepal. Some providers are confirmed against official documents and others are not; see [provider support](docs/provider-support.md) before you go live:
 
 | Channel | Providers |
 |---|---|
@@ -39,7 +39,7 @@ public function pay(Order $order)
 {
     $request = new PaymentRequest(
         amount: Money::rupees($order->total),
-        reference: $order->number,                 // unique, ≤ 20 chars for connectIPS / Fonepay
+        reference: $order->number,                 // unique; at most 20 characters for connectIPS, 25 for Fonepay
         description: "Order {$order->number}",
         customer: new Customer($order->name, $order->email, $order->phone),
     );
@@ -71,7 +71,7 @@ Event::listen(PaymentSucceeded::class, function (PaymentSucceeded $e) {
 });
 ```
 
-Events: `PaymentInitiated`, `PaymentSucceeded`, `PaymentFailed`, `PaymentCancelled`, `PaymentPending`, `PaymentUnresolved`, `DuplicatePayment`, `RefundProcessed`, `RefundFailed`. Each fires once per state transition.
+Events: `PaymentInitiated`, `PaymentSucceeded`, `PaymentFailed`, `PaymentCancelled`, `PaymentPending`, `PaymentUnresolved`, `DuplicatePayment`, `RefundProcessed`, `RefundFailed`. Each fires once per change. `RefundProcessed` also fires when a provider reports a refund you made in its dashboard. If two attempts for one order finish at the same moment, `DuplicatePayment` can fire for both.
 
 ### Confirming manually
 
@@ -112,6 +112,16 @@ EPay::for(Provider::ConnectIps);       // by enum
 
 Instance names come from `config/epay.php`. Several instances can share one implementation, for example every bank card gateway is a `cybersource` instance with its own keys.
 
+Set `label`, `channel`, `logo` or `verified` on an instance in `config/epay.php` to change how it is shown. `EPay::available($amount)` returns the instances that are configured and accept that amount.
+
+`php artisan epay:check --ping` asks each configured provider about a payment that does not exist, to show whether it answers and whether it rejects your credentials.
+
+If each shop on your platform has its own provider account, see [several merchants](docs/guides/merchants.md).
+
+### Languages
+
+The package's pages and `$payment->status->label()` are in English and Nepali and follow the application's locale. Publish them with `php artisan vendor:publish --tag=epay-lang`.
+
 ## Low-level API
 
 Every driver implements `Anil\EPay\Contracts\PaymentGateway`:
@@ -123,9 +133,9 @@ $hint     = $gateway->handleCallback($request->all());          // PaymentResult
 $result   = $gateway->verify($reference, Money::rupees(100), ['callback' => $request->all()]);
 ```
 
-`verify()` throws `AmountMismatchException` when the provider reports a different amount, and every driver throws `InvalidSignatureException` on a tampered callback.
+`verify()` throws `AmountMismatchException` when the provider reports a different amount, and drivers whose provider signs its callbacks throw `InvalidSignatureException` on a tampered one. The others, such as Khalti and connectIPS, treat the callback only as a hint.
 
-Optional capabilities: `SupportsRefund`, `SupportsWebhook`, `SupportsQr`, `SupportsInstruments`. Check with `$gateway->supports(Capability::Refund)` or `instanceof`.
+Optional capabilities: `SupportsRefund`, `SupportsVoid`, `SupportsWebhook`, `SupportsQr`, `SupportsInstruments`. Check with `$gateway->supports(Capability::Refund)` or `instanceof`.
 
 ## Testing your application
 
@@ -140,6 +150,17 @@ EPay::confirm('ORDER-1');                             // fires PaymentSucceeded
 
 In local development set `EPAY_DEFAULT=fake` to get an on-screen Approve / Decline / Cancel page instead of a real provider. The page is disabled in production.
 
+Helpers for what happens after checkout:
+
+```php
+EPay::settleLate('ORDER-1');                          // paid after leaving your site; the recheck finds it
+EPay::sendWebhook('ORDER-1')->assertOk();             // the provider's webhook arrives
+EPay::assertWebhookHandled('ORDER-1');
+EPay::failNextRefund('Balance too low');              // the next refund is declined
+EPay::assertRefunded('ORDER-1', Money::rupees(40));
+EPay::assertNotRefunded('ORDER-2');
+```
+
 ## Adding a provider
 
 ```php
@@ -150,11 +171,11 @@ Extend `Anil\EPay\Drivers\AbstractDriver`, implement `name()`, `endpointMap()`, 
 
 ## Security model
 
-- Signatures on callbacks are always verified (timing-safe).
+- Where a provider signs its callbacks, the signature is always checked (timing-safe). Where it does not, the callback is only a hint and the provider is asked.
 - A payment completes only from a result verified with the provider, and its amount must match the stored one. MyPay and Fonepay QR report no amount; those payments are marked `amount_unverified` (see the [QR guide](docs/guides/qr.md)).
 - Transactions move forward only (an attacker cannot replay an old callback to flip a completed order).
 - Secrets are redacted from every log line and stored payload.
-- Endpoints are hard-coded per mode; a sandbox key can never hit a live URL.
+- Sandbox and live addresses are kept apart by `mode`, and a payment started in one mode cannot be finished in the other. `epay:check` reports published test credentials used in live mode. The package cannot recognise other sandbox keys.
 - The `fake` and `log` drivers are refused when `APP_ENV=production` unless `allow_live` is set.
 
 ## Provider docs
@@ -166,6 +187,7 @@ See `docs/providers/` for credentials, sandbox access, and quirks per provider, 
 - [Production checklist](docs/production.md)
 - [Provider support status](docs/provider-support.md)
 - [Troubleshooting](docs/troubleshooting.md)
+- [Example: order, retry and refund](examples/order-payment)
 - [Retry guide](docs/guides/retries.md)
 - [Refund guide](docs/guides/refunds.md)
 - [QR guide](docs/guides/qr.md)

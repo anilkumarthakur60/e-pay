@@ -16,6 +16,7 @@ return new class extends Migration
         Schema::create(config('epay.persistence.table', 'epay_transactions'), function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->string('driver', 32)->index();          // instance name, e.g. "nicasia"
+            $table->string('merchant', 64)->nullable()->index(); // whose account is paid; null is the application's own
             $table->string('provider', 32)->index();        // implementation, e.g. "cybersource"
             $table->string('mode', 16)->nullable();         // sandbox | live
             $table->string('reference', 64)->unique();      // one per payment attempt

@@ -10,5 +10,5 @@
 | Fonepay | `fonepay` | Community contract | Not confirmed | Callback/status | October 2026 |
 | NepalPay QR | `nepalpayqr` | Verified contract; report auth open | Not confirmed | Signed webhook | October 2026 |
 | Nepal Payment Solution | `nps` | Sandbox verified | Not confirmed | Callback/status | October 2026 |
-| Cybersource | `nicasia`, `gibl`, `laxmi` | Verified provider contract; bank onboarding required | REST refund | Merchant POST | October 2026 |
+| Cybersource | `nicasia`, `gibl`, `laxmi` | Verified provider contract; bank onboarding required | REST refund and void | Merchant POST | October 2026 |
 | Other configured providers | Various | Unverified until merchant kit is reconciled | Driver-dependent | Driver-dependent | October 2026 |

@@ -28,6 +28,12 @@ enum PaymentStatus: string
         return $this === self::Completed;
     }
 
+    /** The status in the application's current language, for showing to customers. */
+    public function label(): string
+    {
+        return (string) __('epay::messages.status.'.$this->value);
+    }
+
     public function needsRecheck(): bool
     {
         return in_array($this, [self::Initiated, self::Pending, self::Ambiguous, self::NotFound], true);

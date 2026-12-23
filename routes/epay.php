@@ -18,11 +18,13 @@ Route::prefix($prefix)
     ->middleware(array_merge(config('epay.routes.middleware', ['web']), [$throttle]))
     ->name('epay.')
     ->group(function () use ($csrf) {
-        Route::match(['GET', 'POST'], 'callback/{driver}', [CallbackController::class, 'success'])
+        Route::match(['GET', 'POST'], 'callback/{driver}/{merchant?}', [CallbackController::class, 'success'])
             ->withoutMiddleware($csrf)
+            ->where('merchant', '[A-Za-z0-9_-]{1,64}')
             ->name('callback');
-        Route::match(['GET', 'POST'], 'cancel/{driver}', [CallbackController::class, 'cancel'])
+        Route::match(['GET', 'POST'], 'cancel/{driver}/{merchant?}', [CallbackController::class, 'cancel'])
             ->withoutMiddleware($csrf)
+            ->where('merchant', '[A-Za-z0-9_-]{1,64}')
             ->name('cancel');
         Route::get('fake/{reference}', [FakeCheckoutController::class, 'show'])->name('fake.show');
         Route::post('fake/{reference}', [FakeCheckoutController::class, 'settle'])->name('fake.settle');
@@ -34,5 +36,6 @@ Route::prefix($prefix)
         config('epay.routes.webhook_middleware', ['api']),
         ['throttle:'.config('epay.routes.webhook_rate_limit', '300,1')]
     ))
-    ->post('webhook/{driver}', WebhookController::class)
+    ->post('webhook/{driver}/{merchant?}', WebhookController::class)
+    ->where('merchant', '[A-Za-z0-9_-]{1,64}')
     ->name('epay.webhook');

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>e-pay fake checkout</title>
+    <title>{{ __('epay::messages.fake_title') }}</title>
     <style>
         body{font-family:system-ui,sans-serif;background:#f6f7f9;color:#1f2937;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
         .card{background:#fff;border-radius:12px;padding:32px;box-shadow:0 4px 24px rgba(0,0,0,.08);max-width:420px;width:100%}
@@ -16,16 +16,16 @@
 </head>
 <body>
 <div class="card">
-    <h1>Fake checkout</h1>
-    <div class="muted">Reference: {{ $reference }}</div>
+    <h1>{{ __('epay::messages.fake_title') }}</h1>
+    <div class="muted">{{ __('epay::messages.reference') }}: {{ $reference }}</div>
     <div class="amt">NPR {{ number_format($amount / 100, 2) }}</div>
     <form method="POST" action="{{ $action }}">
         @csrf
-        <button class="ok" name="outcome" value="completed">Approve</button>
-        <button class="no" name="outcome" value="failed">Decline</button>
-        <button class="cancel" name="outcome" value="cancelled">Cancel</button>
+        <button class="ok" name="outcome" value="completed">{{ __('epay::messages.approve') }}</button>
+        <button class="no" name="outcome" value="failed">{{ __('epay::messages.decline') }}</button>
+        <button class="cancel" name="outcome" value="cancelled">{{ __('epay::messages.cancel') }}</button>
     </form>
-    <p class="muted" style="margin-top:16px">This page is served by the <code>fake</code> driver and is never available when APP_ENV=production.</p>
+    <p class="muted" style="margin-top:16px">{{ __('epay::messages.fake_note') }}</p>
 </div>
 </body>
 </html>

@@ -29,7 +29,6 @@ final class DriverRegistry
             // bank
             'connectips' => Drivers\Bank\ConnectIpsDriver::class,
             'fonepay' => Drivers\Bank\FonepayDriver::class,
-            'npi' => Drivers\Bank\NpiDriver::class,
             'nepalpayqr' => Drivers\Bank\NepalPayQrDriver::class,
             // card
             'cybersource' => Drivers\Card\CybersourceDriver::class,

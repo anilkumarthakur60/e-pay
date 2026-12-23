@@ -49,6 +49,7 @@ class EPayServiceProvider extends ServiceProvider
             $this->publishes([__DIR__.'/../config/epay.php' => config_path('epay.php')], 'epay-config');
             $this->publishes([__DIR__.'/../database/migrations' => database_path('migrations')], 'epay-migrations');
             $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/epay')], 'epay-views');
+            $this->publishes([__DIR__.'/../resources/lang' => $this->app->langPath('vendor/epay')], 'epay-lang');
 
             $this->commands([
                 InstallCommand::class,

@@ -284,7 +284,7 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
         }
         $this->log('error', 'Unparseable verificationMerchant response', $this->describeBody($response));
         throw new GatewayException(
-            sprintf('%s: unparseable response (HTTP %d) during verificationMerchant.', $this->name()->label(), $response->status()),
+            sprintf('%s: unparseable response (HTTP %d) during verificationMerchant.', $this->driverLabel(), $response->status()),
             null,
             $this->describeBody($response),
             $response->status(),

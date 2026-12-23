@@ -3,6 +3,7 @@
 namespace Anil\EPay\Drivers\Card;
 
 use Anil\EPay\Contracts\SupportsRefund;
+use Anil\EPay\Contracts\SupportsVoid;
 use Anil\EPay\Contracts\SupportsWebhook;
 use Anil\EPay\Drivers\AbstractDriver;
 use Anil\EPay\DTO\Money;
@@ -42,6 +43,8 @@ use Throwable;
  *                     live    https://api.cybersource.com
  *     Transaction Search  POST /tss/v2/searches
  *       https://developer.cybersource.com/docs/cybs/en-us/txn-search/developer/all/rest/txn-search/txn-search-intro/txn-search-request.html
+ *     Void a Payment      POST /pts/v2/payments/{id}/voids
+ *       https://github.com/CyberSource/cybersource-rest-client-php/blob/master/docs/Model/PtsV2PaymentsVoidsPost201Response.md
  *     Refund a Payment    POST /pts/v2/payments/{id}/refunds
  *       https://github.com/CyberSource/cybersource-rest-client-php/blob/master/lib/Api/RefundApi.php
  *     HTTP Signature auth (deprecating March 2027)
@@ -57,7 +60,7 @@ use Throwable;
  *
  * Spec: requirement.md §6.9
  */
-class CybersourceDriver extends AbstractDriver implements SupportsRefund, SupportsWebhook
+class CybersourceDriver extends AbstractDriver implements SupportsRefund, SupportsVoid, SupportsWebhook
 {
     public const TSS_SEARCH_PATH = '/tss/v2/searches';
 
@@ -109,6 +112,7 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
         if ($this->hasRestCredentials()) {
             $caps[] = Capability::Refund;
             $caps[] = Capability::PartialRefund;
+            $caps[] = Capability::Void;
         }
 
         return $caps;
@@ -476,58 +480,70 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
         return $this->searchTransaction($reference);
     }
 
-    public function voidPayment(string $reference, ?string $paymentId = null, ?string $reason = null): PaymentResult
+    /**
+     * POST /pts/v2/payments/{id}/voids: cancels a sale that has not been sent to the processor yet, usually the
+     * same day. Documented statuses are VOIDED, CANCELLED and FAILED; anything else leaves the outcome unknown.
+     */
+    public function void(RefundRequest $request): RefundResult
     {
         if (! $this->hasRestCredentials()) {
             throw new GatewayException('Cybersource void requires merchant_id, rest_key_id and rest_shared_secret');
         }
-        $paymentId ??= $this->searchTransaction($reference)->providerReference;
-        if (! $paymentId) {
-            throw new GatewayException('Cybersource void: no transaction ID found for reference '.$reference);
-        }
-        $body = json_encode([
-            'clientReferenceInformation' => ['code' => substr($reference, 0, 50)],
-            'voidReason' => $reason ?: 'CANCELLED',
-        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $paymentId = $request->providerReference ?? $this->searchTransaction($request->reference)->providerReference
+            ?? throw new GatewayException('Cybersource void: no transaction ID found for reference '.$request->reference);
+        $body = json_encode(['clientReferenceInformation' => ['code' => substr($request->reference, 0, 50)]], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $data = $this->restPost(sprintf(self::VOID_PATH, rawurlencode($paymentId)), $body, 'void');
-        $status = strtoupper((string) ($data['status'] ?? ''));
 
-        return $this->result(
-            $status === 'VOIDED' || $status === 'PENDING' ? PaymentStatus::Cancelled : PaymentStatus::Failed,
-            $reference,
-            isset($data['id']) ? (string) $data['id'] : $paymentId,
+        $status = strtoupper((string) ($data['status'] ?? ''));
+        $this->log($status === 'VOIDED' ? 'info' : 'warning', 'void', ['reference' => $request->reference, 'payment_id' => $paymentId, 'status' => $status]);
+        $success = match ($status) {
+            'VOIDED', 'CANCELLED' => true,
+            'FAILED' => false,
+            default => $this->unknownOutcome('void', $status, $data),
+        };
+
+        return new RefundResult(
+            $success,
+            $this->name(),
+            $request->reference,
+            isset($data['id']) ? (string) $data['id'] : null,
             null,
+            $success ? 'Payment voided.' : ($data['errorInformation']['message'] ?? 'The payment could not be voided; refund it instead.'),
             $data,
-            true,
-            $status,
         );
     }
 
+    /**
+     * POST /pts/v2/payments/{id}/reversals: releases an authorization that was never captured. Checkout uses
+     * `sale`, which captures at once, so this is only for authorizations your bank created another way.
+     */
     public function reverseAuthorization(string $reference, ?string $paymentId = null, ?Money $amount = null): PaymentResult
     {
         if (! $this->hasRestCredentials()) {
             throw new GatewayException('Cybersource authorization reversal requires merchant_id, rest_key_id and rest_shared_secret');
         }
-        $paymentId ??= $this->searchTransaction($reference)->providerReference;
-        if (! $paymentId) {
-            throw new GatewayException('Cybersource authorization reversal: no transaction ID found for reference '.$reference);
+        if ($paymentId === null || $amount === null) {
+            $original = $this->searchTransaction($reference);
+            $paymentId ??= $original->providerReference;
+            $amount ??= $original->amount;
         }
-        $body = json_encode(array_filter([
+        if ($paymentId === null || $amount === null) {
+            throw new GatewayException('Cybersource authorization reversal: no transaction found for reference '.$reference);
+        }
+        $body = json_encode([
             'clientReferenceInformation' => ['code' => substr($reference, 0, 50)],
-            'reversalInformation' => $amount ? [
-                'amountDetails' => ['totalAmount' => $amount->toDecimalString(), 'currency' => $amount->currency],
-            ] : null,
-        ]), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            'reversalInformation' => ['amountDetails' => ['totalAmount' => $amount->toDecimalString(), 'currency' => $amount->currency]],
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $data = $this->restPost(sprintf(self::REVERSAL_PATH, rawurlencode($paymentId)), $body, 'authorization reversal');
         $status = strtoupper((string) ($data['status'] ?? ''));
 
         return $this->result(
-            $status === 'PENDING' ? PaymentStatus::Ambiguous : ($status === 'REVERSED' ? PaymentStatus::Cancelled : PaymentStatus::Failed),
+            $status === 'REVERSED' ? PaymentStatus::Cancelled : PaymentStatus::Ambiguous,
             $reference,
             isset($data['id']) ? (string) $data['id'] : $paymentId,
             $amount,
             $data,
-            true,
+            $status === 'REVERSED',
             $status,
         );
     }
@@ -563,21 +579,38 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
     protected function fromSummary(string $reference, array $summaries, array $raw): PaymentResult
     {
         $primary = null;
+        $voids = [];
 
         foreach ($summaries as $summary) {
             $apps = array_map(fn ($a) => strtolower((string) ($a['name'] ?? '')), $summary['applicationInformation']['applications'] ?? []);
             $ok = ((string) ($summary['applicationInformation']['rCode'] ?? '')) === '1'
                 || ((string) ($summary['applicationInformation']['reasonCode'] ?? '')) === '100';
 
-            if ($ok && array_intersect($apps, ['ics_credit'])) {
+            // Newest first: a void followed by an older refund cancelled that refund, not the payment.
+            if ($ok && in_array('ics_credit', $apps, true)) {
+                if (array_pop($voids) !== null) {
+                    continue;
+                }
+
                 return $this->summaryResult($reference, $summary, PaymentStatus::Refunded, $raw);
             }
-            if ($ok && array_intersect($apps, ['ics_void', 'ics_auth_reversal', 'ics_auto_auth_reversal'])) {
+            if ($ok && in_array('ics_void', $apps, true)) {
+                $voids[] = $summary;
+
+                continue;
+            }
+            if ($ok && array_intersect($apps, ['ics_auth_reversal', 'ics_auto_auth_reversal'])) {
                 return $this->summaryResult($reference, $summary, PaymentStatus::Cancelled, $raw);
             }
             if ($primary === null && ($apps === [] || array_intersect($apps, ['ics_auth', 'ics_bill', 'ics_sale', 'ics_pa_enroll', 'ics_pa_validate']))) {
                 $primary = $summary;
             }
+        }
+
+        if ($voids !== []) {
+            $result = $this->summaryResult($reference, $voids[0], PaymentStatus::Cancelled, $raw);
+
+            return $result->with(['meta' => ['voided' => true] + $result->meta]);
         }
 
         $primary ??= $summaries[0];
@@ -677,7 +710,11 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
         $data = $this->restPost(sprintf(self::REFUND_PATH, rawurlencode($paymentId)), $body, 'refund');
 
         $status = strtoupper((string) ($data['status'] ?? ''));
-        $success = $status === 'PENDING';
+        $success = match ($status) {
+            'PENDING' => true,
+            'DECLINED', 'INVALID_REQUEST' => false,
+            default => $this->unknownOutcome('refund', $status, $data),
+        };
         $refunded = $data['refundAmountDetails']['refundAmount'] ?? null;
 
         $this->log($success ? 'info' : 'warning', 'refund', ['reference' => $request->reference, 'payment_id' => $paymentId, 'status' => $status]);
@@ -691,6 +728,12 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
             $success ? 'Refund accepted (status PENDING).' : ($data['errorInformation']['message'] ?? $data['message'] ?? "Refund {$status}."),
             $data,
         );
+    }
+
+    /** Cybersource accepted the request but the answer is not a documented one, so the money may have moved. */
+    private function unknownOutcome(string $operation, string $status, array $data): never
+    {
+        throw new GatewayException("Cybersource {$operation}: unexpected status [{$status}]", $status, $data, 200);
     }
 
     // ---------------------------------------------------------------- REST plumbing

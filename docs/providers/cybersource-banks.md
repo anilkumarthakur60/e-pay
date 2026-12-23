@@ -136,7 +136,7 @@ Source: notification-types page above and
 `002` Mastercard, `003` Amex, `007` JCB, `062` UnionPay, …), `card_type_name`, `card_number`
 (masked), `auth_code`, `source` (`callback` | `webhook` | `rest`); `raw['acquirer']` is also set.
 
-## REST API (Transaction Search, refunds)
+## REST API (Transaction Search, refunds, voids)
 
 Hosts: sandbox `apitest.cybersource.com`, live `api.cybersource.com` (India `api.in.cybersource.com`).
 
@@ -148,7 +148,8 @@ Hosts: sandbox `apitest.cybersource.com`, live `api.cybersource.com` (India `api
   (<https://github.com/CyberSource/cybersource-rest-client-php/tree/master/lib/Model>):
   `_embedded.transactionSummaries[]{id, submitTimeUtc, merchantId, status, applicationInformation{reasonCode, rCode, rFlag, applications[]{name, status, reasonCode, rCode, rFlag, rMessage, reconciliationId}}, clientReferenceInformation.code, orderInformation.amountDetails{totalAmount, currency}, paymentInformation.card{suffix, prefix, type}, processorInformation.approvalCode}`.
   `rCode`: `1` success, `0` declined, `-1` error. A SA `sale` shows `ics_auth` + `ics_bill`;
-  a later `ics_void` / `ics_auth_reversal` → CANCELLED, `ics_credit` → REFUNDED
+  a later `ics_void` / `ics_auth_reversal` → CANCELLED, `ics_credit` → REFUNDED (a void newer than
+  a credit cancelled that credit, so both are ignored)
   (application names: <https://developer.cybersource.com/docs/cybs/en-us/txn-search/developer/all/rest/txn-search/txn-applications.html>).
   Mapping: reason `100` / `rCode 1` / `SOK` → COMPLETED; `475`/`480`, `DREVIEW`/`DAUTHENTICATE` → PENDING;
   empty → AMBIGUOUS; anything else → FAILED. No summaries → NOT_FOUND.
@@ -162,8 +163,19 @@ Hosts: sandbox `apitest.cybersource.com`, live `api.cybersource.com` (India `api
   Source: SDK `lib/Api/RefundApi.php` and `lib/Model/PtsV2PaymentsRefundPost201Response.php`.
   Cybersource states this endpoint is for payments where authorization and capture were
   requested together — which is what a Secure Acceptance `sale` is.
+- **Void** `POST /pts/v2/payments/{transaction_id}/voids` with `{clientReferenceInformation:{code}}`
+  (`SupportsVoid`, used by `EPay::void()`). Cancels the sale before it is sent to the processor; ask your bank
+  for its cut-off time. `VOIDED` / `CANCELLED` → success, `FAILED` → failed, anything else → unknown.
+  Source: SDK `docs/Model/VoidPaymentRequest.md` and `PtsV2PaymentsVoidsPost201Response.md`.
+- **Authorization reversal** `POST /pts/v2/payments/{transaction_id}/reversals` with
+  `{clientReferenceInformation:{code}, reversalInformation:{amountDetails:{totalAmount, currency}}}`, through
+  `EPay::driver('nicasia')->reverseAuthorization($reference)`. Checkout uses `sale`, which captures at once, so
+  you need this only for authorizations created outside this package. Nothing is stored. `REVERSED` → CANCELLED,
+  anything else → AMBIGUOUS. Source: SDK `docs/Model/AuthReversalRequest.md` and `PtsV2PaymentsReversalsPost201Response.md`.
+- **Lookup** `EPay::driver('nicasia')->lookupTransaction($reference)` returns the Transaction Search result.
+- Void and reversal follow the published format but have not been tried against a bank's test account.
 - **Authentication**
-  - `rest_auth=http_signature` (default): `Signature: keyid="…", algorithm="HmacSHA256", headers="host date request-target digest v-c-merchant-id", signature="…"`,
+  - `rest_auth=http_signature`: `Signature: keyid="…", algorithm="HmacSHA256", headers="host date request-target digest v-c-merchant-id", signature="…"`,
     signing string `host: …\ndate: …\nrequest-target: post /tss/v2/searches\ndigest: SHA-256=…\nv-c-merchant-id: …`
     (`digest` omitted for GET), `Date` RFC 1123 GMT, HMAC key = base64-decoded shared secret.
     Cybersource marks this **"Deprecating March 2027"**.

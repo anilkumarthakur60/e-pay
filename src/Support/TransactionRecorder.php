@@ -49,7 +49,7 @@ class TransactionRecorder
         return (bool) $this->config->get('epay.persistence.enabled', true);
     }
 
-    public function recordInitiated(string $driverName, PaymentGateway $gateway, PaymentRequest $request, ?string $providerReference = null, mixed $payable = null): ?Transaction
+    public function recordInitiated(string $driverName, PaymentGateway $gateway, PaymentRequest $request, ?string $providerReference = null, mixed $payable = null, ?string $merchant = null): ?Transaction
     {
         $result = new PaymentResult(PaymentStatus::Initiated, $gateway->name(), $request->reference, $providerReference, $request->totalAmount());
         $tx = null;
@@ -78,7 +78,7 @@ class TransactionRecorder
                     'payable_type' => $payable ? $payable->getMorphClass() : null,
                     'payable_id' => $payable?->getKey(),
                     'next_recheck_at' => $firstCheck,
-                ]);
+                ] + ($merchant === null ? [] : ['merchant' => $merchant]));
             } catch (UniqueConstraintViolationException) {
                 // Another request stored the same reference after the check above.
                 throw ReferenceAlreadyUsedException::for($request->reference);
@@ -128,6 +128,12 @@ class TransactionRecorder
                     throw new EPayException(
                         "Callback for payment [{$result->reference}] used driver [{$driverName}], but it was started by [{$tx->driver}]."
                     );
+                }
+
+                // Voiding a paid sale returns the money, so for a completed payment it counts as a full refund.
+                if ($result->status === PaymentStatus::Cancelled && $result->verified && ($result->meta['voided'] ?? false) === true
+                    && in_array($tx->status, [PaymentStatus::Completed, PaymentStatus::PartiallyRefunded], true)) {
+                    $result = $result->with(['status' => PaymentStatus::Refunded, 'amount' => null]);
                 }
 
                 if (in_array($result->status, [PaymentStatus::Refunded, PaymentStatus::PartiallyRefunded], true)) {

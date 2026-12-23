@@ -6,6 +6,7 @@ use Anil\EPay\Contracts\PaymentGateway;
 use Anil\EPay\Contracts\SupportsInstruments;
 use Anil\EPay\Contracts\SupportsQr;
 use Anil\EPay\Contracts\SupportsRefund;
+use Anil\EPay\Contracts\SupportsVoid;
 use Anil\EPay\Contracts\SupportsWebhook;
 use Anil\EPay\DTO\Money;
 use Anil\EPay\DTO\PaymentRequest;
@@ -79,6 +80,7 @@ final class GatewayContract
         $interfaces = [
             [Capability::Refund, SupportsRefund::class],
             [Capability::PartialRefund, SupportsRefund::class],
+            [Capability::Void, SupportsVoid::class],
             [Capability::Webhook, SupportsWebhook::class],
             [Capability::Qr, SupportsQr::class],
             [Capability::Instruments, SupportsInstruments::class],
@@ -120,6 +122,10 @@ final class GatewayContract
         self::eachBadAnswer(function (string $answer) use ($gateway) {
             $result = self::attempt(fn () => $gateway->refund(new RefundRequest(self::REFERENCE, 'P-1', Money::rupees(100), 'Contract')));
             Assert::assertNotTrue($result?->success, "Answer: {$answer}");
+            if ($gateway instanceof SupportsVoid) {
+                $result = self::attempt(fn () => $gateway->void(new RefundRequest(self::REFERENCE, 'P-1')));
+                Assert::assertNotTrue($result?->success, "Void, answer: {$answer}");
+            }
         });
     }
 
