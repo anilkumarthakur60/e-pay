@@ -16,6 +16,10 @@
 - Rechecks continue through the whole back-off schedule, including after `not_found`, and only scheduled checks use up attempts.
 - Refund requests are never retried automatically. Unclear outcomes are stored as `unknown` and block further refunds until `EPay::resolveRefund()`.
 - POST callbacks work on Laravel 12 (CSRF exclusion).
+- Callbacks, webhooks, rechecks and refunds are refused when the driver's mode differs from the payment's.
+- Unverified drivers need `allow_live` for live mode in every environment, including renamed instances and `withCredentials()`. Verification of Cybersource banks is per bank.
+- The QR page shows the code (new dependency: `bacon/bacon-qr-code`).
+- Customer email, phone and wallet fields are masked whatever the provider's key style.
 - Khalti refund API (`SupportsRefund`).
 - Cybersource: Merchant POST URL webhook (`SupportsWebhook`), refund via REST (`SupportsRefund`), JWT shared-secret auth (`rest_auth=jwt`), `locale` default changed from `en` to `en-us` (changes the signed form).
 - Fonepay Dynamic QR (`SupportsQr`) with separate `qr_username` / `qr_password`.

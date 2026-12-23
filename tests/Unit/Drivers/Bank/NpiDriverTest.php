@@ -124,7 +124,7 @@ it('initiate throws GatewayException when no paymentUrl comes back', function ()
 it('uses live endpoints in live mode', function () {
     Http::fake(['https://npi.connectips.com/api/v1/payment/init' => Http::response(jsonFixture('bank/npi/init_success.json'))]);
 
-    npi(['mode' => 'live'])->initiate(PaymentRequest::make(Money::rupees(100), 'ORDER-1'));
+    npi(['mode' => 'live', 'allow_live' => true])->initiate(PaymentRequest::make(Money::rupees(100), 'ORDER-1'));
 
     Http::assertSent(fn (ClientRequest $r) => $r->url() === 'https://npi.connectips.com/api/v1/payment/init');
 });

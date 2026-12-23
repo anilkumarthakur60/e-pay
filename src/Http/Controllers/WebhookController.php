@@ -8,6 +8,7 @@ use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\EPayManager;
 use Anil\EPay\Exceptions\EPayException;
 use Anil\EPay\Jobs\ProcessWebhook;
+use Anil\EPay\Models\Transaction;
 use Anil\EPay\Support\Redactor;
 use Anil\EPay\Support\TransactionRecorder;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,18 @@ class WebhookController extends Controller
 
         if (! $gateway->verifyWebhookSignature($request)) {
             return response()->json(['message' => 'Invalid signature.'], 401);
+        }
+
+        $reference = $gateway->referenceFromCallback($request->all());
+        $tx = $reference && $this->recorder->enabled() ? Transaction::reference($reference)->first() : null;
+        if ($tx) {
+            try {
+                $this->manager->assertSameMode($tx, $gateway);
+            } catch (EPayException $e) {
+                report($e);
+
+                return response()->json(['ok' => false, 'message' => 'Payment mode mismatch.'], 422);
+            }
         }
 
         $dedupKey = hash('sha256', $driver.'|'.$request->getContent());

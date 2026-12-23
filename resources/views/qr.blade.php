@@ -5,6 +5,9 @@
 <main>
     <h1>Payment</h1>
     <p>Amount: NPR {{ $amount }}</p>
+    @if($qrSvg)
+        <div role="img" aria-label="Payment QR code">{!! $qrSvg !!}</div>
+    @endif
     @if($expiresAt)
         <p>Expires: <span id="countdown" data-expires="{{ $expiresAt->toIso8601String() }}"></span></p>
     @endif
@@ -23,9 +26,9 @@ const poll = async () => {
     if (!response.ok) return;
     const data = await response.json();
     if (data.status === 'completed') {
-        window.location.assign(@json(config('epay.urls.success')));
+        window.location.assign(@json($successUrl));
     } else if (['failed','cancelled','expired','refunded'].includes(data.status)) {
-        window.location.assign(@json(config('epay.urls.failure')));
+        window.location.assign(@json($failureUrl));
     }
 };
 
@@ -33,9 +36,9 @@ if (window.Echo) {
     window.Echo.channel(@json($webSocketChannel)).listen('.QrStatusChanged', (event) => {
         const status = event.status;
         if (status === 'completed') {
-            window.location.assign(@json(config('epay.urls.success')));
+            window.location.assign(@json($successUrl));
         } else if (['failed','cancelled','expired','refunded'].includes(status)) {
-            window.location.assign(@json(config('epay.urls.failure')));
+            window.location.assign(@json($failureUrl));
         }
     });
 } else {

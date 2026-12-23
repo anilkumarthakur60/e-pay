@@ -29,8 +29,9 @@ class DriversCommand extends Command
                     $d instanceof SupportsQr ? 'qr' : null,
                     $d instanceof SupportsInstruments ? 'instruments' : null,
                 ]);
-                $state = $d->name()->isVerified() ? '<info>ready</info>' : '<comment>ready (unverified endpoints)</comment>';
-                $rows[] = [$name, $d->name()->label(), $d->name()->channel()->value, $d->mode()->value, implode(', ', $caps) ?: '-', $state];
+                $meta = $d->metadata();
+                $state = $meta['verified'] ? '<info>ready</info>' : '<comment>ready (unverified endpoints)</comment>';
+                $rows[] = [$name, $meta['label'], $meta['channel'], $d->mode()->value, implode(', ', $caps) ?: '-', $state];
             } catch (EPayException $e) {
                 $rows[] = [$name, config("epay.drivers.$name.driver", $name), '-', config("epay.drivers.$name.mode", '-'), '-', '<comment>'.$e->getMessage().'</comment>'];
             } catch (Throwable $e) {

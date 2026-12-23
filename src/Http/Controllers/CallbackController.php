@@ -53,7 +53,11 @@ class CallbackController extends Controller
         try {
             $provisional = $cancelled ? null : $gateway->handleCallback($payload);
             $reference = $provisional?->reference ?: $reference;
-            $tx = $reference ? $this->recorder->recordCallback($reference, $payload) : null;
+            $tx = $reference && $this->recorder->enabled() ? Transaction::reference($reference)->first() : null;
+            if ($tx) {
+                $this->manager->assertSameMode($tx, $gateway);
+                $tx = $this->recorder->recordCallback($reference, $payload);
+            }
 
             if (! $reference || (! $tx && ($cancelled || $this->recorder->enabled()))) {
                 Log::warning('[epay] callback for unknown reference', ['driver' => $driverName, 'reference' => $reference]);

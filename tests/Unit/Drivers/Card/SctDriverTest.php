@@ -78,7 +78,7 @@ it('builds a checksummed POST to the hosted page with the amount in paisa', func
 });
 
 it('uses live endpoints and endpoint overrides', function () {
-    expect(sct(['mode' => 'live'])->initiate(PaymentRequest::make(Money::rupees(1), 'ORDER-2'))->url)
+    expect(sct(['mode' => 'live', 'allow_live' => true])->initiate(PaymentRequest::make(Money::rupees(1), 'ORDER-2'))->url)
         ->toBe('https://epay.sct.com.np/pay')
         ->and(sct(['endpoint_override' => ['pay' => 'https://uat.sct.example/pay']])->initiate(PaymentRequest::make(Money::rupees(1), 'ORDER-2'))->url)
         ->toBe('https://uat.sct.example/pay');

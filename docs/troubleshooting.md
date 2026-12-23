@@ -10,7 +10,7 @@ Ensure queue workers and Laravel scheduler are running, provider status credenti
 
 ## Live driver is refused
 
-Set `allow_live=true` only after certifying an unverified provider. The package refuses unverified drivers in live mode, and refuses `fake` and `log` whenever `APP_ENV=production`, even with `EPAY_MODE=sandbox`.
+Set `allow_live=true` only after certifying an unverified provider. The package refuses unverified drivers in live mode in every environment, including local, and refuses `fake` and `log` whenever `APP_ENV=production`, even with `EPAY_MODE=sandbox`.
 
 ## Refund exceeds balance
 

@@ -75,7 +75,7 @@ if (! function_exists('redirectWallet')) {
         it('uses the live initiate endpoint in live mode', function () use ($spec, $driver, $reference) {
             Http::fake([$spec['live_initiate'] => Http::response($spec['initiate_response'])]);
 
-            redirectWallet($driver, ['mode' => 'live'])->initiate(redirectWalletRequest($reference));
+            redirectWallet($driver, ['mode' => 'live', 'allow_live' => true])->initiate(redirectWalletRequest($reference));
 
             Http::assertSent(fn (Request $r) => $r->url() === $spec['live_initiate']);
         });

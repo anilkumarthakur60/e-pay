@@ -58,7 +58,7 @@ abstract class AbstractDriver implements PaymentGateway
                 'key' => $this->config['_name'] ?? $name->value,
                 'label' => $name->label(),
                 'channel' => $name->channel()->value,
-                'verified' => $name->isVerified(),
+                'verified' => $name->isVerifiedFor($this->config['_name'] ?? $name->value),
                 'logo' => $this->config['logo'] ?? null,
             ];
         }

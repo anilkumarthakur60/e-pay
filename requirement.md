@@ -183,7 +183,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 - [x] 1.2.1 **P0 Bug** — Anyone who knows a reference can open the cancel URL and permanently cancel a payment, even if it is then paid. *Reproduced.* Verify with the provider first; if it cannot confirm, leave the payment pending.
 - [x] 1.2.2 **P0 Bug** — A forged callback with a bad signature permanently fails a real payment. *Reproduced.* Reject and log it without changing the transaction.
-- [ ] 1.2.3 **P0 Bug** — A callback for one driver can complete a transaction started with another. *Reproduced:* a Khalti transaction was completed through the `fake` callback. Require the route, webhook and `confirm()` driver to match the stored driver and mode.
+- [x] 1.2.3 **P0 Bug** — A callback for one driver can complete a transaction started with another. *Reproduced:* a Khalti transaction was completed through the `fake` callback. Require the route, webhook and `confirm()` driver to match the stored driver and mode.
 - [x] 1.2.4 **P0 Bug** — The fake driver's callback route still works in production; only its checkout page is blocked. *Reproduced.* Refuse the `fake` and `log` drivers in production unless explicitly allowed.
 - [x] 1.2.5 **P0 Bug** — A callback with an unknown reference creates a transaction with amount 0. *Reproduced.* Log it and create nothing.
 - [x] 1.2.6 **P1 Improve** — If verification fails because the provider is down, keep the payment pending and queue a recheck. Today the error is reported and nothing is scheduled.
@@ -222,7 +222,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 #### 1.7 Secrets and personal data
 
 - [x] 1.7.1 **P0 Improve** — Non-JSON provider responses are logged, and raw responses are attached to exceptions, without redaction. Redact both.
-- [ ] 1.7.2 **P1 Improve** — Mask customer email, phone and wallet ID in logs.
+- [x] 1.7.2 **P1 Improve** — Mask customer email, phone and wallet ID in logs.
 - [ ] 1.7.3 **P1 Improve** — `epay:check` fails when a key file is readable by other users or sits under `public/`, or when a published test credential is used in live mode.
 - [x] 1.7.4 **P1 Improve** — Stop tracking the empty `.env`. It is in `.gitignore` but still in git, so real credentials added there could be committed.
 
@@ -246,8 +246,8 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 #### 2.2 Use the new columns
 
-- [ ] 2.2.1 **P0 Feature** — Save `mode` at checkout and use it for every later check.
-- [ ] 2.2.2 **P0 Feature** — Save `expires_at` when the provider returns it.
+- [x] 2.2.1 **P0 Feature** — Save `mode` at checkout and use it for every later check.
+- [x] 2.2.2 **P0 Feature** — Save `expires_at` when the provider returns it.
 - [x] 2.2.3 **P1 Feature** — Save the provider's settlement transaction ID separately from its lookup key. Khalti and IME Pay use different values for each, and support staff need both.
 - [x] 2.2.4 **P1 Feature** — Save the instrument used (wallet, bank or card brand) when known.
 
@@ -258,7 +258,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 2.3.3 **P0 Feature** — Lock the transaction and reject refunds above the remaining balance.
 - [x] 2.3.4 **P0 Bug** — `RefundProcessed` is documented but never fired. Fire it on success, and add `RefundFailed`.
 - [x] 2.3.5 **P0 Improve** — Treat a timeout as unknown, not failed, so a retry cannot refund twice.
-- [ ] 2.3.6 **P1 Feature** — Record manual refunds made in a provider dashboard, for drivers without a refund API.
+- [x] 2.3.6 **P1 Feature** — Record manual refunds made in a provider dashboard, for drivers without a refund API.
 - [ ] 2.3.7 **P1 Feature** — Detect refunds reported by provider status checks, such as eSewa's full and partial refund statuses.
 - [x] 2.3.8 **P1 Feature** — `epay:refund` command with confirmation.
 
@@ -266,7 +266,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 - [x] 2.4.1 **P0 Feature** — `EPay::qr()` that generates a QR and records the transaction. Calling `generateQr()` directly records nothing.
 - [x] 2.4.2 **P1 Feature** — Status endpoint an application page can poll without exposing payment details.
-- [ ] 2.4.3 **P1 Feature** — Blade QR page with amount, countdown and automatic redirect.
+- [x] 2.4.3 **P1 Feature** — Blade QR page with amount, countdown and automatic redirect.
 - [ ] 2.4.4 **P2 Feature** — Fonepay and NepalPay QR websocket status.
 
 #### 2.5 Retention
@@ -312,13 +312,13 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [ ] 3.2.5 **P1 Feature** — Himalayan Bank driver, from its merchant kit.
 - [ ] 3.2.6 **P1 Feature** — Nabil Bank driver, from its merchant kit.
 - [ ] 3.2.7 **P1 Feature** — NCHL card gateway driver, covering NMB and, if confirmed, Siddhartha.
-- [ ] 3.2.8 **P0 Improve** — Until confirmed, mark `hbl`, `nabil`, `sbl`, `ebl` and `nimb` as unverified. They currently show as ready because verification is recorded for Cybersource, not per bank.
+- [x] 3.2.8 **P0 Improve** — Until confirmed, mark `hbl`, `nabil`, `sbl`, `ebl` and `nimb` as unverified. They currently show as ready because verification is recorded for Cybersource, not per bank.
 - [ ] 3.2.9 **P2 Feature** — Card payments in currencies other than NPR, where the bank allows it.
 - [ ] 3.2.10 **P2** — Survey the remaining commercial banks for e-commerce card gateways.
 
 #### 3.3 Confirm or remove unconfirmed drivers
 
-- [ ] 3.3.1 **P0 Improve** — Refuse live mode for unconfirmed drivers unless the application explicitly opts in.
+- [x] 3.3.1 **P0 Improve** — Refuse live mode for unconfirmed drivers unless the application explicitly opts in.
 - [ ] 3.3.2 **P1** — Hamro Pay (a community-documented API gives a starting point)
 - [ ] 3.3.3 **P1** — Namaste Pay
 - [ ] 3.3.4 **P1** — CellPay
@@ -354,7 +354,7 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 #### 4.1 Open the provider model (before 1.0, because it changes the contract)
 
-- [ ] 4.1.1 **P0 Bug** — `extend()` accepts custom drivers, but `name()` must return the package's fixed `Provider` enum, so a new provider cannot identify itself. Use a string key and keep the enum for built-in providers.
+- [x] 4.1.1 **P0 Bug** — `extend()` accepts custom drivers, but `name()` must return the package's fixed `Provider` enum, so a new provider cannot identify itself. Use a string key and keep the enum for built-in providers.
 - [ ] 4.1.2 **P0 Improve** — Move label, channel and verification status from the enum to driver metadata, set per instance.
 - [ ] 4.1.3 **P1 Feature** — Publish a reusable contract test suite that any driver can run.
 - [ ] 4.1.4 **P1 Improve** — Make capabilities the single source for `supports()` and `epay:drivers`, which currently work differently.

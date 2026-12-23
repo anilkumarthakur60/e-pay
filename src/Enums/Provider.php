@@ -61,6 +61,19 @@ enum Provider: string
         };
     }
 
+    /**
+     * Cybersource is one gateway shared by many banks, so it is confirmed bank by bank:
+     * an instance counts as verified only when that bank's use of Cybersource was confirmed.
+     */
+    public function isVerifiedFor(string $instance): bool
+    {
+        if ($this === self::Cybersource) {
+            return in_array($instance, ['nicasia', 'gibl', 'laxmi'], true);
+        }
+
+        return $this->isVerified();
+    }
+
     public function label(): string
     {
         return match ($this) {

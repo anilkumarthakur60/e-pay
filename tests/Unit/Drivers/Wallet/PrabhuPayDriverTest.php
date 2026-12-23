@@ -75,7 +75,7 @@ it('falls back to a single line item from the description', function () {
 it('uses live endpoints in live mode', function () {
     Http::fake(['https://api.prabhupay.com/api/EPayment/Initiate' => Http::response(jsonFixture('wallet/prabhupay/initiate_success.json'))]);
 
-    prabhupay(['mode' => 'live'])->initiate(ppRequest());
+    prabhupay(['mode' => 'live', 'allow_live' => true])->initiate(ppRequest());
 
     Http::assertSent(fn (Request $r) => $r->url() === 'https://api.prabhupay.com/api/EPayment/Initiate');
 });

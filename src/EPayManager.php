@@ -100,25 +100,32 @@ class EPayManager
             }
         }
         $cfg = $this->normalize($name, $cfg);
-        if (in_array($cfg['driver'], ['fake', 'log'], true)
-            && ! ($cfg['allow_live'] ?? false)
-            && ($this->app->environment('production')
-                || ($cfg['mode'] === 'live' && ! $this->app->environment(['local', 'testing'])))) {
-            throw ConfigurationException::testingDriverInLive($name);
-        }
-        $unverified = [
-            'prabhupay', 'cellpay', 'namastepay', 'cgpay', 'qpay',
-            'moco', 'hamropay', 'paywell', 'ipay', 'npi', 'sct',
-            'hbl', 'nabil', 'sbl', 'ebl', 'nimb',
-        ];
-        if (($cfg['mode'] ?? 'sandbox') === 'live'
-            && in_array($name, $unverified, true)
-            && ! ($cfg['allow_live'] ?? false)
-            && ! $this->app->environment(['local', 'testing'])) {
-            throw ConfigurationException::unverifiedDriverInLive($name);
-        }
+        $this->assertAllowed($name, $cfg);
 
         return $this->build($cfg['driver'], $cfg);
+    }
+
+    /** Every route to a driver passes here, so renaming an instance or using runtime credentials cannot skip it. */
+    protected function assertAllowed(string $name, array $cfg): void
+    {
+        if ($cfg['allow_live'] ?? false) {
+            return;
+        }
+        $live = $cfg['mode'] === 'live';
+
+        if (in_array($cfg['driver'], ['fake', 'log'], true)) {
+            if ($this->app->environment('production') || ($live && ! $this->app->environment(['local', 'testing']))) {
+                throw ConfigurationException::testingDriverInLive($name);
+            }
+
+            return;
+        }
+
+        // Drivers the application registered under its own key are the application's responsibility.
+        $provider = Provider::tryFrom($cfg['driver']);
+        if ($live && $provider && ! $provider->isVerifiedFor($name)) {
+            throw ConfigurationException::unverifiedDriverInLive($name);
+        }
     }
 
     protected function normalize(string $name, array $cfg): array
@@ -171,7 +178,7 @@ class EPayManager
         $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable);
         $redirect = $gateway->initiate($request);
 
-        if ($tx && $redirect->providerReference) {
+        if ($tx) {
             $tx->provider_reference = $redirect->providerReference;
             $tx->expires_at = $redirect->expiresAt;
             $tx->meta = array_merge($tx->meta ?? [], $redirect->meta);
@@ -214,10 +221,8 @@ class EPayManager
         }
 
         $gateway = $this->driver($name);
-        if ($tx && $tx->mode && $tx->mode !== $gateway->mode()->value) {
-            throw new EPayException(
-                "Payment [{$reference}] was started in [{$tx->mode}] mode, not [{$gateway->mode()->value}] mode."
-            );
+        if ($tx) {
+            $this->assertSameMode($tx, $gateway);
         }
 
         $expected = $context['expected_amount'] ?? $tx?->money();
@@ -230,44 +235,61 @@ class EPayManager
         return $result;
     }
 
+    /** A payment started in one mode must never be settled or refunded with the other mode's credentials. */
+    public function assertSameMode(Transaction $tx, PaymentGateway $gateway): void
+    {
+        if ($tx->mode && $tx->mode !== $gateway->mode()->value) {
+            throw new EPayException(
+                "Payment [{$tx->reference}] was started in [{$tx->mode}] mode, not [{$gateway->mode()->value}] mode."
+            );
+        }
+    }
+
+    /** Record a refund made outside the package, such as in the provider's dashboard. */
     public function recordManualRefund(string $reference, ?Money $amount = null, ?string $reason = null, ?string $providerReference = null): Refund
     {
-        $tx = Transaction::reference($reference)->lockForUpdate()->firstOrFail();
-        $unresolved = Refund::where('transaction_id', $tx->id)
-            ->where('status', RefundStatus::Unknown)
-            ->exists();
-        if ($unresolved) {
-            throw new EPayException("An unresolved timed-out refund exists for [{$reference}]; reconcile it before retrying.");
+        return DB::transaction(function () use ($reference, $amount, $reason, $providerReference) {
+            $tx = Transaction::reference($reference)->lockForUpdate()->first() ?? throw TransactionNotFoundException::for($reference);
+            $this->assertRefundable($tx);
+            $refundAmount = $this->refundableAmount($tx, $amount);
+
+            $refund = Refund::create([
+                'transaction_id' => $tx->id,
+                'provider_reference' => $providerReference,
+                'amount' => $refundAmount->paisa,
+                'currency' => $refundAmount->currency,
+                'status' => RefundStatus::Completed,
+                'reason' => $reason,
+                'refunded_at' => now(),
+            ]);
+            $this->applyRefund($tx, $refundAmount->paisa);
+
+            return $refund;
+        });
+    }
+
+    protected function assertRefundable(Transaction $tx): void
+    {
+        if (! in_array($tx->status, [PaymentStatus::Completed, PaymentStatus::PartiallyRefunded], true)) {
+            throw new EPayException("Payment [{$tx->reference}] is not refundable.");
+        }
+    }
+
+    /** The requested amount, or everything left. Call with the transaction row locked. */
+    protected function refundableAmount(Transaction $tx, ?Money $amount): Money
+    {
+        if (Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Unknown)->exists()) {
+            throw new EPayException("An earlier refund for [{$tx->reference}] has an unknown outcome. Check it with the provider and call EPay::resolveRefund() before refunding again.");
         }
 
-        $reserved = (int) Refund::where('transaction_id', $tx->id)
-            ->where('status', RefundStatus::Pending)
-            ->sum('amount');
+        $reserved = (int) Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Pending)->sum('amount');
         $remaining = $tx->amount - $tx->refunded_amount - $reserved;
         $refundAmount = $amount ?? Money::paisa($remaining, $tx->currency);
         if ($refundAmount->paisa <= 0 || $refundAmount->paisa > $remaining) {
-            throw new EPayException("Refund amount exceeds the remaining refundable balance for [{$reference}].");
-        }
-        $unknown = Refund::where('transaction_id', $tx->id)
-            ->where('status', RefundStatus::Unknown)
-            ->where('amount', $refundAmount->paisa)
-            ->exists();
-        if ($unknown) {
-            throw new EPayException("A timed-out refund for [{$reference}] is unresolved; resolve it before retrying.");
+            throw new EPayException("Refund amount exceeds the remaining refundable balance for [{$tx->reference}].");
         }
 
-        $refund = Refund::create([
-            'transaction_id' => $tx->id,
-            'provider_reference' => $providerReference,
-            'amount' => $refundAmount->paisa,
-            'currency' => $refundAmount->currency,
-            'status' => RefundStatus::Completed,
-            'reason' => $reason,
-            'refunded_at' => now(),
-        ]);
-        $this->applyRefund($tx, $refundAmount->paisa);
-
-        return $refund;
+        return $refundAmount;
     }
 
     public function recorder(): TransactionRecorder
@@ -294,6 +316,7 @@ class EPayManager
         if ($tx) {
             $tx->provider_reference = $qr->providerReference;
             $tx->expires_at = $qr->expiresAt;
+            $tx->meta = array_merge($tx->meta ?? [], ['qr' => $qr->qrString]);
             $tx->save();
         }
 
@@ -307,27 +330,16 @@ class EPayManager
             if (! $tx) {
                 throw TransactionNotFoundException::for($reference);
             }
-            if ($tx->status !== PaymentStatus::Completed
-                && $tx->status !== PaymentStatus::PartiallyRefunded) {
-                throw new EPayException("Payment [{$reference}] is not refundable.");
-            }
+            $this->assertRefundable($tx);
 
             $gateway = $this->driver($tx->driver);
+            $this->assertSameMode($tx, $gateway);
             if (! $gateway instanceof SupportsRefund) {
                 $gatewayName = $gateway->name();
                 throw UnsupportedOperationException::for($gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName, 'refund');
             }
 
-            if (Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Unknown)->exists()) {
-                throw new EPayException("An earlier refund for [{$reference}] has an unknown outcome. Check it with the provider and call EPay::resolveRefund() before refunding again.");
-            }
-
-            $reserved = (int) Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Pending)->sum('amount');
-            $remaining = $tx->amount - $tx->refunded_amount - $reserved;
-            $refundAmount = $amount ?? Money::paisa($remaining, $tx->currency);
-            if ($refundAmount->paisa <= 0 || $refundAmount->paisa > $remaining) {
-                throw new EPayException("Refund amount exceeds the remaining refundable balance for [{$reference}].");
-            }
+            $refundAmount = $this->refundableAmount($tx, $amount);
 
             $refund = Refund::create([
                 'transaction_id' => $tx->id,
@@ -492,6 +504,7 @@ class EPayManager
     {
         $base = $this->config['drivers'][$name] ?? [];
         $cfg = $this->normalize($name, array_replace($base, $credentials));
+        $this->assertAllowed($name, $cfg);
 
         return $this->build($cfg['driver'], $cfg);
     }

@@ -61,6 +61,8 @@ class Transaction extends Model
         'next_recheck_at' => 'datetime',
         'verified_at' => 'datetime',
         'paid_at' => 'datetime',
+        'expires_at' => 'datetime',
+        'refunded_amount' => 'integer',
     ];
 
     public function getCasts(): array
