@@ -93,7 +93,8 @@ class TransactionRecorder
         return $tx;
     }
 
-    public function recordCallback(string $reference, array $payload): ?Transaction
+    /** @param array<string, string> $verifyWith values from a signed callback that later checks need, see Transaction::verifyContext() */
+    public function recordCallback(string $reference, array $payload, array $verifyWith = []): ?Transaction
     {
         if (! $this->enabled()) {
             return null;
@@ -101,6 +102,9 @@ class TransactionRecorder
         $tx = Transaction::reference($reference)->first();
         if ($tx) {
             $tx->callback_payload = Redactor::redact($payload);
+            if ($verifyWith !== []) {
+                $tx->meta = array_merge($tx->meta ?? [], ['verify_with' => $verifyWith]);
+            }
             $tx->save();
         }
 

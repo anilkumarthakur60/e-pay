@@ -44,7 +44,7 @@ class RecheckPendingPayment implements ShouldBeUniqueUntilProcessing, ShouldQueu
         try {
             $driver = $manager->driver($tx->driver, $tx->merchant);
             $manager->assertSameMode($tx, $driver);
-            $result = $manager->ask($tx->driver, 'verify', $tx->reference, $tx->merchant, fn () => $driver->verify($tx->reference, $tx->money(), ['provider_reference' => $tx->provider_reference]));
+            $result = $manager->ask($tx->driver, 'verify', $tx->reference, $tx->merchant, fn () => $driver->verify($tx->reference, $tx->money(), $tx->verifyContext()));
         } catch (Throwable $e) {
             report($e);
             $result = new PaymentResult(PaymentStatus::Pending, $tx->provider, $tx->reference, $tx->provider_reference, $tx->money(), message: $e->getMessage());

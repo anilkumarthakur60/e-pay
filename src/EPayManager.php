@@ -400,7 +400,7 @@ class EPayManager
         }
 
         $expected = $context['expected_amount'] ?? $tx?->money();
-        $context += ['provider_reference' => $tx?->provider_reference];
+        $context += $tx?->verifyContext() ?? ['provider_reference' => null];
 
         $result = $this->ask($name, 'verify', $reference, $tx?->merchant, fn () => $gateway->verify($reference, $expected instanceof Money ? $expected : null, $context));
         $result = $this->recorder()->normalize($result);

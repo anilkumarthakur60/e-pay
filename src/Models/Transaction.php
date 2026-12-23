@@ -99,6 +99,20 @@ class Transaction extends Model
         return Money::paisa($this->amount, $this->currency);
     }
 
+    /**
+     * What a driver needs to ask the provider about this payment again, without the customer's return.
+     *
+     * @return array<string, mixed>
+     */
+    public function verifyContext(): array
+    {
+        return ($this->meta['verify_with'] ?? []) + [
+            'provider_reference' => $this->provider_reference,
+            'started_at' => $this->getAttribute('created_at'),
+            'qr' => isset($this->meta['qr']),
+        ];
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === PaymentStatus::Completed;

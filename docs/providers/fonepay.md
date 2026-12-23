@@ -70,8 +70,8 @@ EPay::driver('fonepay')->qrStatus('TBL4-001', Money::rupees(14));   // or status
 ```
 
 - Request `POST thirdPartyDynamicQrDownload` JSON `{amount ("14" or "14.5"), remarks1 (≤25), remarks2 (≤25), prn (≤25, unique), merchantCode, dataValidation, username, password}` with `dataValidation = hex(HMAC-SHA512("AMOUNT,PRN,MERCHANT-CODE,REMARKS1,REMARKS2"))`. Success `{success: true, status: "CREATED", qrMessage, thirdpartyQrWebSocketUrl}`; errors `{errorCode: 406, message: "Data Validation Failed" | "Invalid Merchant Code" | "Invalid username"}`.
-- Status `POST thirdPartyDynamicQrGetStatus` `{prn, merchantCode, dataValidation = HMAC("PRN,MERCHANT-CODE"), username, password}` → `{paymentStatus: success|failed, fonepayTraceId, merchantCode, prn}`. The API returns no amount, so `Completed` carries the expected amount. The kit's "pending" example is identical to "failed"; call the status API after the websocket notifies you (or after your QR expiry), not in a tight loop.
-- `verify()` falls back to `qrStatus()` when no callback data (BID/UID) is available and QR credentials are configured.
+- Status `POST thirdPartyDynamicQrGetStatus` `{prn, merchantCode, dataValidation = HMAC("PRN,MERCHANT-CODE"), username, password}` → `{paymentStatus: success|failed, fonepayTraceId, merchantCode, prn}`. The API returns no amount, so `Completed` carries the expected amount. The kit's "pending" example is identical to "failed"; so for the first 24 hours `EPay::confirm()`, the QR page and the automatic checks keep a "failed" QR payment pending.
+- `verify()` falls back to `qrStatus()` when no signed callback data (BID/UID) is available and QR credentials are configured. For stored payments this happens only if the payment has a QR.
 - The websocket push (`merchantEndPoint`, payload `transactionStatus.paymentSuccess`) is not implemented; the kit says to call the status API after any push anyway.
 
 ## Quirks

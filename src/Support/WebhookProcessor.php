@@ -53,7 +53,7 @@ class WebhookProcessor
         $verified = $result->verified ? $result : $this->manager->ask($driver, 'verify', $result->reference, $merchant, fn () => $gateway->verify($result->reference, $tx?->money(), [
             'provider_reference' => $tx->provider_reference ?? $result->providerReference,
             'webhook' => $request->all(),
-        ]));
+        ] + ($tx?->verifyContext() ?? [])));
         $this->recorder->recordResult($verified, $driver, 'webhook');
 
         // Some providers (NepalPay QR) expect a signed acknowledgement body built by the driver.

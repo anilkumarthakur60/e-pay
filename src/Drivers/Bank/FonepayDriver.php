@@ -15,6 +15,7 @@ use Anil\EPay\Enums\Provider;
 use Anil\EPay\Exceptions\GatewayException;
 use Anil\EPay\Exceptions\InvalidSignatureException;
 use Anil\EPay\Signers\HmacSigner;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 
@@ -159,9 +160,8 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
     public function handleCallback(array $payload): PaymentResult
     {
         $reference = $this->referenceFromCallback($payload) ?? '';
-        $dv = (string) ($payload['DV'] ?? $payload['dv'] ?? '');
 
-        if ($dv === '' || ! $this->hmac()->verifyHex(HmacSigner::values($payload, self::CALLBACK_SIGNED), $dv)) {
+        if (! $this->isSigned($payload)) {
             $this->log('warning', 'Callback signature mismatch', ['reference' => $reference, 'payload' => $payload]);
             throw InvalidSignatureException::for($this->driverKey());
         }
@@ -188,7 +188,12 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
             raw: $payload,
             verified: $status === PaymentStatus::Cancelled,
             message: $rc !== '' ? $rc : null,
-            meta: array_filter(['bank_id' => $payload['BC'] ?? null, 'initiator' => $payload['INI'] ?? null]),
+            meta: array_filter([
+                'bank_id' => $payload['BC'] ?? null,
+                'initiator' => $payload['INI'] ?? null,
+                // A later check has no callback, and Fonepay does not answer without these.
+                'verify_with' => array_filter(['bid' => (string) ($payload['BC'] ?? ''), 'uid' => (string) $uid]),
+            ]),
         );
     }
 
@@ -196,7 +201,8 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
 
     public function verify(string $reference, ?Money $expectedAmount = null, array $context = []): PaymentResult
     {
-        $callback = is_array($context['callback'] ?? null) ? $context['callback'] : [];
+        // Bank details from an unsigned message would make Fonepay answer "failed" for a payment that is fine.
+        $callback = is_array($context['callback'] ?? null) && $this->isSigned($context['callback']) ? $context['callback'] : [];
 
         $bid = (string) ($context['bid'] ?? $callback['BC'] ?? '');
         $uid = (string) ($context['uid'] ?? $context['provider_reference'] ?? $callback['UID'] ?? '');
@@ -205,7 +211,7 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
         if ($bid === '' || $uid === '') {
             // No redirect data: a dynamic-QR payment can still be checked through the QR status API.
             if ($this->qrConfigured() && ($context['qr'] ?? true)) {
-                return $this->qrStatus($reference, $expectedAmount);
+                return $this->unlessStillPayable($this->qrStatus($reference, $expectedAmount), $context['started_at'] ?? null);
             }
             throw new GatewayException(sprintf(
                 'Fonepay: verificationMerchant for [%s] needs BID, UID and AMT. They come from the callback (BC, UID, P_AMT); pass them as $context[\'callback\'] or $context[\'bid\'] / [\'uid\'] / [\'amount\'].',
@@ -388,6 +394,21 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
     }
 
     // ---------------------------------------------------------------- helpers
+
+    protected function isSigned(array $callback): bool
+    {
+        $dv = $callback['DV'] ?? $callback['dv'] ?? null;
+
+        return is_string($dv) && $dv !== '' && $this->hmac()->verifyHex(HmacSigner::values($callback, self::CALLBACK_SIGNED), $dv);
+    }
+
+    /** Fonepay answers "failed" for a QR nobody has paid yet, so for the first day that only means "not paid". */
+    protected function unlessStillPayable(PaymentResult $result, mixed $startedAt): PaymentResult
+    {
+        return $result->status === PaymentStatus::Failed && $startedAt instanceof CarbonInterface && $startedAt->copy()->addDay()->isFuture()
+            ? $result->with(['status' => PaymentStatus::Pending])
+            : $result;
+    }
 
     protected function hmac(): HmacSigner
     {

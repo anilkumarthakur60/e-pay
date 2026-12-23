@@ -52,7 +52,10 @@
 - `epay:export` writes a CSV with Gregorian and Bikram Sambat dates.
 - `EPay::paymentLink()` for collecting a payment through a shared address.
 - New columns `net_amount`, `settled_at` and `payment_link_id` on `epay_transactions`, and a new table `epay_payment_links`.
-- A malformed unsigned webhook gets 401 instead of a server error.
+- A malformed callback or unsigned webhook is refused instead of causing a server error.
+- Fonepay: a QR nobody has paid yet is no longer marked failed; Fonepay's "failed" counts only after a day.
+- Fonepay: an unsigned request to the cancel address can no longer fail a payment.
+- Fonepay: later checks reuse the bank details from the signed return, so a payment completes even if Fonepay was unreachable when the customer came back.
 - Livewire and Inertia examples.
 - Documentation site built with VitePress, in `docs`.
 - Runnable example: an order with retry and refund.

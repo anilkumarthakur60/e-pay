@@ -540,12 +540,12 @@ For tests and local work only. They must be impossible to use for a production p
 1.0.0 is tagged only when all of these are true.
 
 - [ ] Every P0 item is complete, or has a written decision to defer it.
-- [ ] Every rule in section 2 has at least one automated test.
+- [x] Every rule in section 2 has at least one automated test.
 - [ ] eSewa, Khalti, connectIPS and Fonepay are certified, and at least one Cybersource bank.
-- [ ] Drivers that are not certified cannot run live by accident.
-- [ ] A payment completed after the browser closes is reconciled without manual work.
-- [ ] A forged, repeated or altered callback cannot complete, cancel or fail a payment.
-- [ ] No secret appears in logs, exceptions or stored payloads during the full test run.
+- [x] Drivers that are not certified cannot run live by accident. *Checked for every configured provider.*
+- [ ] A payment completed after the browser closes is reconciled without manual work. *Tested for eSewa, Khalti, connectIPS, MyPay and Fonepay QR. Not possible for a Fonepay redirect, which cannot be looked up without the customer's return, or for a Cybersource bank with neither REST keys nor a webhook. Those end as `PaymentUnresolved`.*
+- [x] A forged, repeated or altered callback cannot complete, cancel or fail a payment. *Checked for every configured provider.*
+- [x] No secret appears in logs, exceptions or stored payloads during the full test run. *Checked after every test.*
 - [ ] Tests pass on every supported Laravel, PHP and database version.
 - [ ] A new user can complete an eSewa sandbox payment in 10 minutes using only the README.
 

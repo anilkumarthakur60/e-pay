@@ -16,11 +16,13 @@ use Anil\EPay\Models\Transaction;
 use Anil\EPay\Models\Webhook;
 use Anil\EPay\Support\TransactionRecorder;
 use Anil\EPay\Support\WebhookProcessor;
+use ErrorException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Symfony\Component\HttpFoundation\IpUtils;
+use TypeError;
 
 class WebhookController extends Controller
 {
@@ -44,7 +46,7 @@ class WebhookController extends Controller
             return response()->json(['message' => 'Webhooks not supported for this driver.'], 404);
         }
 
-        if (! $gateway->verifyWebhookSignature($request) && ! $this->isAllowedUnsigned($gateway, $request)) {
+        if (! $this->isSigned($gateway, $request) && ! $this->isAllowedUnsigned($gateway, $request)) {
             CallbackRejected::report(InvalidSignatureException::for($driver), $driver, 'webhook', rescue(fn () => $gateway->referenceFromCallback($request->all()), report: false), $merchant, $request->ip());
 
             return response()->json(['message' => 'Invalid signature.'], 401);
@@ -86,6 +88,15 @@ class WebhookController extends Controller
             report($e);
 
             return response()->json(['ok' => false, 'message' => 'The provider could not be reached. Send this again later.'], 503);
+        }
+    }
+
+    protected function isSigned(SupportsWebhook $gateway, Request $request): bool
+    {
+        try {
+            return $gateway->verifyWebhookSignature($request);
+        } catch (ErrorException|TypeError) {
+            return false; // a list where the signed text belongs
         }
     }
 

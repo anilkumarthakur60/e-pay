@@ -12,12 +12,14 @@ use Anil\EPay\Exceptions\GatewayException;
 use Anil\EPay\Exceptions\InvalidSignatureException;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Support\TransactionRecorder;
+use ErrorException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use TypeError;
 
 /**
  * Generic return handler: parse callback → verify server-side → persist → event → redirect.
@@ -48,17 +50,25 @@ class CallbackController extends Controller
             report($e);
             throw new NotFoundHttpException(previous: $e);
         }
-        $reference = $gateway->referenceFromCallback($payload) ?? $request->query('reference') ?? $request->query('ref');
-        $tx = null;
+        $reference = $tx = null;
 
         try {
-            $provisional = $cancelled ? null : $gateway->handleCallback($payload);
+            try {
+                $named = $request->query('reference') ?? $request->query('ref');
+                $reference = $gateway->referenceFromCallback($payload) ?? (is_string($named) ? $named : null);
+                $provisional = $cancelled ? null : $gateway->handleCallback($payload);
+            } catch (ErrorException|TypeError $e) {
+                // A list where text belongs. No provider sends that, so it is not worth an error report.
+                Log::warning('[epay] malformed callback: '.$e->getMessage(), ['driver' => $driverName]);
+
+                return $this->redirect(false, null, 'rejected', null);
+            }
             $reference = $provisional?->reference ?: $reference;
             $tx = $reference && $this->recorder->enabled() ? Transaction::reference($reference)->first() : null;
             if ($tx) {
                 $this->manager->assertSameMerchant($tx, $merchant);
                 $this->manager->assertSameMode($tx, $gateway);
-                $tx = $this->recorder->recordCallback($reference, $payload);
+                $tx = $this->recorder->recordCallback($reference, $payload, $provisional->meta['verify_with'] ?? []);
             }
 
             if (! $reference || (! $tx && ($cancelled || $this->recorder->enabled()))) {
@@ -74,7 +84,7 @@ class CallbackController extends Controller
                 $result = $this->manager->ask($driverName, 'verify', $reference, $merchant, fn () => $gateway->verify($reference, $tx?->money(), [
                     'provider_reference' => $tx->provider_reference ?? $provisional?->providerReference,
                     'callback' => $payload,
-                ]));
+                ] + ($tx?->verifyContext() ?? [])));
             }
             $result = $this->recorder->normalize($result);
             $tx = $this->recorder->recordResult($result, $driverName, 'callback');
