@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Facade;
 /**
  * @method static PaymentGateway driver(string|Provider|null $name = null, ?string $merchant = null)
  * @method static PaymentGateway for(Provider $provider)
- * @method static \Anil\EPay\DTO\PaymentRedirect checkout(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null)
+ * @method static \Anil\EPay\DTO\PaymentRedirect checkout(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null, ?\Anil\EPay\Models\PaymentLink $link = null)
+ * @method static \Anil\EPay\Models\PaymentLink paymentLink(\Anil\EPay\DTO\Money $amount, ?string $description = null, ?\Illuminate\Database\Eloquent\Model $payable = null, ?\Carbon\CarbonInterface $expiresAt = null, ?string $merchant = null)
+ * @method static \Anil\EPay\Support\ProviderHealth health()
  * @method static \Anil\EPay\DTO\PaymentResult confirm(string $reference, string|Provider|null $driver = null, array $context = [])
  * @method static \Anil\EPay\DTO\QrPayload qr(\Anil\EPay\DTO\PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null)
  * @method static \Anil\EPay\DTO\RefundResult refund(string $reference, ?\Anil\EPay\DTO\Money $amount = null, ?string $reason = null, array $meta = [])

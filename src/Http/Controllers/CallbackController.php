@@ -4,6 +4,7 @@ namespace Anil\EPay\Http\Controllers;
 
 use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\EPayManager;
+use Anil\EPay\Events\CallbackRejected;
 use Anil\EPay\Exceptions\AmountMismatchException;
 use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\EPayException;
@@ -70,16 +71,17 @@ class CallbackController extends Controller
                 $result = $provisional;
             } else {
                 // The stored provider reference wins: a callback could name someone else's paid transaction.
-                $result = $gateway->verify($reference, $tx?->money(), [
+                $result = $this->manager->ask($driverName, 'verify', $reference, $merchant, fn () => $gateway->verify($reference, $tx?->money(), [
                     'provider_reference' => $tx->provider_reference ?? $provisional?->providerReference,
                     'callback' => $payload,
-                ]);
+                ]));
             }
             $result = $this->recorder->normalize($result);
             $tx = $this->recorder->recordResult($result, $driverName, 'callback');
 
             return $this->redirect($result->isSuccessful(), $reference, $result->status->value, $tx);
         } catch (InvalidSignatureException|AmountMismatchException $e) {
+            CallbackRejected::report($e, $driverName, 'callback', $reference, $merchant, $request->ip());
             Log::warning('[epay] callback rejected: '.$e->getMessage(), ['driver' => $driverName, 'reference' => $reference]);
 
             return $this->redirect(false, $reference, 'rejected', $tx);
@@ -93,6 +95,7 @@ class CallbackController extends Controller
 
             return $this->redirect(false, $reference, 'pending', $tx);
         } catch (EPayException $e) {
+            CallbackRejected::report($e, $driverName, 'callback', $reference, $merchant, $request->ip());
             report($e);
 
             return $this->redirect(false, $reference, 'error', $tx);

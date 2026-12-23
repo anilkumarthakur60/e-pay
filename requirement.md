@@ -440,22 +440,22 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 
 #### 7.1 Reconciliation
 
-- [ ] 7.1.1 **P1 Feature** — Compare stored payments with provider reports or settlement files.
-- [ ] 7.1.2 **P1 Feature** — Report missing, duplicate and mismatched payments.
-- [ ] 7.1.3 **P2 Feature** — Record settlement date, fees and net amount.
+- [x] 7.1.1 **P1 Feature** — Compare stored payments with provider reports or settlement files. The column layout is set by you; no provider publishes one, so none has been tried with a real file.
+- [x] 7.1.2 **P1 Feature** — Report missing, duplicate and mismatched payments.
+- [x] 7.1.3 **P2 Feature** — Record settlement date, fees and net amount.
 
 #### 7.2 Monitoring
 
-- [ ] 7.2.1 **P1 Feature** — Events for provider errors, rejected callbacks and unresolved payments.
-- [ ] 7.2.2 **P1 Feature** — `epay:report` for success rate, pending age and failures by provider.
-- [ ] 7.2.3 **P2 Feature** — Temporarily hide a provider from the selector after repeated failures.
+- [x] 7.2.1 **P1 Feature** — Events for provider errors, rejected callbacks and unresolved payments.
+- [x] 7.2.2 **P1 Feature** — `epay:report` for success rate, pending age and failures by provider.
+- [x] 7.2.3 **P2 Feature** — Temporarily hide a provider from the selector after repeated failures.
 
 #### 7.3 Integrations
 
 - [ ] 7.3.1 **P2 Feature** — Admin panel package for transactions and refunds.
-- [ ] 7.3.2 **P2 Feature** — Livewire and Inertia examples.
-- [ ] 7.3.3 **P2 Feature** — Shareable payment links.
-- [ ] 7.3.4 **P2 Feature** — CSV export using Bikram Sambat and Gregorian dates.
+- [x] 7.3.2 **P2 Feature** — Livewire and Inertia examples.
+- [x] 7.3.3 **P2 Feature** — Shareable payment links.
+- [x] 7.3.4 **P2 Feature** — CSV export using Bikram Sambat and Gregorian dates. Bikram Sambat 2070 to 2086.
 
 ---
 

@@ -15,6 +15,9 @@ return [
     'decline' => 'Decline',
     'cancel' => 'Cancel',
     'fake_note' => 'This is a test page. No money moves, and it is never available in production.',
+    'link_paid' => 'This payment has already been paid. Thank you.',
+    'link_closed' => 'This payment link is no longer available.',
+    'link_failed' => 'The payment could not be started. Please try again or choose another method.',
     'status' => [
         'initiated' => 'Started',
         'pending' => 'Processing',

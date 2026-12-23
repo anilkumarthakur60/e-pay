@@ -71,7 +71,7 @@ Event::listen(PaymentSucceeded::class, function (PaymentSucceeded $e) {
 });
 ```
 
-Events: `PaymentInitiated`, `PaymentSucceeded`, `PaymentFailed`, `PaymentCancelled`, `PaymentPending`, `PaymentUnresolved`, `DuplicatePayment`, `RefundProcessed`, `RefundFailed`. Each fires once per change. `RefundProcessed` also fires when a provider reports a refund you made in its dashboard. If two attempts for one order finish at the same moment, `DuplicatePayment` can fire for both.
+Events: `PaymentInitiated`, `PaymentSucceeded`, `PaymentFailed`, `PaymentCancelled`, `PaymentPending`, `PaymentUnresolved`, `DuplicatePayment`, `RefundProcessed`, `RefundFailed`, `ProviderError`, `CallbackRejected`. Each fires once per change. `RefundProcessed` also fires when a provider reports a refund you made in its dashboard. If two attempts for one order finish at the same moment, `DuplicatePayment` can fire for both.
 
 ### Confirming manually
 
@@ -187,11 +187,14 @@ See `docs/providers/` for credentials, sandbox access, and quirks per provider, 
 - [Production checklist](docs/production.md)
 - [Provider support status](docs/provider-support.md)
 - [Troubleshooting](docs/troubleshooting.md)
-- [Example: order, retry and refund](examples/order-payment)
+- Examples: [order, retry and refund](examples/order-payment), [Livewire](examples/livewire), [Inertia](examples/inertia)
 - [Retry guide](docs/guides/retries.md)
 - [Refund guide](docs/guides/refunds.md)
 - [QR guide](docs/guides/qr.md)
 - [Webhook guide](docs/guides/webhooks.md)
+- [Payment links](docs/guides/payment-links.md)
+- [Monitoring: events, reports and failing providers](docs/guides/monitoring.md)
+- [Reconciliation and CSV export](docs/guides/reconciliation.md)
 - [Custom driver guide](docs/guides/custom-drivers.md)
 
 ## License

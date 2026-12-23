@@ -43,6 +43,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property ?string $settlement_transaction_id
  * @property ?string $instrument
  * @property int $refunded_amount
+ * @property ?int $net_amount
+ * @property ?CarbonInterface $settled_at
+ * @property ?string $payment_link_id
  */
 class Transaction extends Model
 {
@@ -65,6 +68,8 @@ class Transaction extends Model
         'paid_at' => 'datetime',
         'expires_at' => 'datetime',
         'refunded_amount' => 'integer',
+        'net_amount' => 'integer',
+        'settled_at' => 'datetime',
     ];
 
     public function getTable(): string

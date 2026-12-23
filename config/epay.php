@@ -21,6 +21,9 @@ return [
 
     'currency' => 'NPR',
 
+    // Which day a payment belongs to in epay:export and epay:reconcile.
+    'timezone' => 'Asia/Kathmandu',
+
     'routes' => [
         'enabled' => env('EPAY_ROUTES', true),
         'prefix' => env('EPAY_ROUTE_PREFIX', 'epay'),
@@ -56,6 +59,13 @@ return [
         'connect_timeout' => 5,
         'retries' => 2,
         'retry_delay_ms' => 300,
+    ],
+
+    // Leave a provider out of EPay::available() after this many outages in a row within the window. 0 turns it off.
+    'health' => [
+        'hide_after' => (int) env('EPAY_HIDE_AFTER_FAILURES', 0),
+        'window_minutes' => 5,
+        'hide_minutes' => 10,
     ],
 
     'recheck' => [

@@ -20,6 +20,7 @@ use Anil\EPay\Enums\Capability;
 use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\Enums\Provider;
 use Anil\EPay\Enums\RefundStatus;
+use Anil\EPay\Events\ProviderError;
 use Anil\EPay\Events\RefundFailed;
 use Anil\EPay\Events\RefundProcessed;
 use Anil\EPay\Exceptions\ConfigurationException;
@@ -30,17 +31,23 @@ use Anil\EPay\Exceptions\TransactionNotFoundException;
 use Anil\EPay\Exceptions\UnsupportedOperationException;
 use Anil\EPay\Http\Controllers\WebhookController;
 use Anil\EPay\Jobs\RecheckPendingPayment;
+use Anil\EPay\Models\PaymentLink;
 use Anil\EPay\Models\Refund;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Models\Webhook;
+use Anil\EPay\Support\ProviderHealth;
 use Anil\EPay\Support\Redactor;
 use Anil\EPay\Support\ReferenceGenerator;
 use Anil\EPay\Support\TransactionRecorder;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
 use PHPUnit\Framework\Assert;
@@ -229,15 +236,16 @@ class EPayManager
      *
      * @param  mixed  $payable  optional Eloquent model to attach (order, invoice ...)
      * @param  ?string  $merchant  whose account receives the money; null is your own
+     * @param  ?PaymentLink  $link  the shared link this payment came from
      */
-    public function checkout(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null): PaymentRedirect
+    public function checkout(PaymentRequest $request, string|Provider|null $driver = null, mixed $payable = null, ?string $merchant = null, ?PaymentLink $link = null): PaymentRedirect
     {
         $name = $driver instanceof Provider ? $driver->value : ($driver ?? $this->getDefaultDriver());
 
         $gateway = $this->driver($name, $merchant);
         $this->assertAcceptable($request, $gateway, $name);
-        $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable, $merchant);
-        $redirect = $gateway->initiate($request);
+        $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable, $merchant, $link);
+        $redirect = $this->ask($name, 'checkout', $request->reference, $merchant, fn () => $gateway->initiate($request));
 
         if ($tx) {
             $tx->provider_reference = $redirect->providerReference;
@@ -247,6 +255,71 @@ class EPayManager
         }
 
         return $redirect;
+    }
+
+    /**
+     * Call a provider, reporting an error as a ProviderError event and counting outages.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T
+     *
+     * @internal
+     */
+    public function ask(string $driver, string $operation, ?string $reference, ?string $merchant, Closure $call): mixed
+    {
+        try {
+            $answer = $call();
+        } catch (GatewayException|HttpClientException $e) {
+            $error = ProviderError::from($e, $driver, $operation, $reference, $merchant);
+            if ($error->isOutage) {
+                $this->health()->failed($driver, $merchant);
+            }
+            event($error);
+
+            throw $e;
+        }
+        // Starting a payment often only builds a form, which says nothing about the provider.
+        if (! in_array($operation, ['checkout', 'qr'], true)) {
+            $this->health()->succeeded($driver, $merchant);
+        }
+
+        return $answer;
+    }
+
+    public function health(): ProviderHealth
+    {
+        return $this->app->make(ProviderHealth::class);
+    }
+
+    /**
+     * An address you can send to a customer to pay a fixed amount once: EPay::paymentLink(...)->url().
+     *
+     * @param  ?Model  $payable  the order or invoice the payment is for
+     */
+    public function paymentLink(Money $amount, ?string $description = null, ?Model $payable = null, ?CarbonInterface $expiresAt = null, ?string $merchant = null): PaymentLink
+    {
+        if (! $this->recorder()->enabled()) {
+            throw new ConfigurationException('Payment links need epay.persistence.enabled.');
+        }
+        if ($amount->isZero()) {
+            throw new InvalidArgumentException('A payment link needs an amount above zero.');
+        }
+        if ($expiresAt?->isPast()) {
+            throw new InvalidArgumentException('A payment link must expire in the future.');
+        }
+
+        return PaymentLink::create([
+            'code' => strtolower(Str::random(20)),
+            'amount' => $amount->paisa,
+            'currency' => $amount->currency,
+            'description' => $description,
+            'merchant' => $merchant,
+            'payable_type' => $payable?->getMorphClass(),
+            'payable_id' => $payable?->getKey(),
+            'expires_at' => $expiresAt,
+        ]);
     }
 
     /** A new unique reference that the driver accepts, optionally starting with your own prefix. */
@@ -329,7 +402,7 @@ class EPayManager
         $expected = $context['expected_amount'] ?? $tx?->money();
         $context += ['provider_reference' => $tx?->provider_reference];
 
-        $result = $gateway->verify($reference, $expected instanceof Money ? $expected : null, $context);
+        $result = $this->ask($name, 'verify', $reference, $tx?->merchant, fn () => $gateway->verify($reference, $expected instanceof Money ? $expected : null, $context));
         $result = $this->recorder()->normalize($result);
         $this->recorder()->recordResult($result, $name);
 
@@ -421,7 +494,7 @@ class EPayManager
         $this->assertAcceptable($request, $gateway, $name);
 
         $tx = $this->recorder()->recordInitiated($this->faked ? 'fake' : $name, $gateway, $request, null, $payable, $merchant);
-        $qr = $gateway->generateQr($request);
+        $qr = $this->ask($name, 'qr', $request->reference, $merchant, fn () => $gateway->generateQr($request));
         if ($tx) {
             $tx->provider_reference = $qr->providerReference;
             $tx->expires_at = $qr->expiresAt;
@@ -489,11 +562,11 @@ class EPayManager
 
         try {
             $request = new RefundRequest($reference, $tx->provider_reference, $amount, $reason, $meta);
-            $result = match (true) {
+            $result = $this->ask($tx->driver, $void ? 'void' : 'refund', $reference, $tx->merchant, fn () => match (true) {
                 $void && $gateway instanceof SupportsVoid => $gateway->void($request),
                 ! $void && $gateway instanceof SupportsRefund => $gateway->refund($request),
                 default => throw UnsupportedOperationException::for($tx->driver, $void ? 'void' : 'refund'),
-            };
+            });
         } catch (Throwable $e) {
             $unknown = $this->refundMayHaveHappened($e);
             $settled = $this->settleRefund($refund, $unknown ? RefundStatus::Unknown : RefundStatus::Failed, ['failure_reason' => $e->getMessage()]);
@@ -629,10 +702,14 @@ class EPayManager
         return isset($this->config['drivers'][$name]) || in_array($name, ['fake', 'log'], true);
     }
 
-    /** @return array<int,array{key:string,label:string,channel:string,verified:bool,logo:?string}> */
+    /**
+     * Methods a customer can choose. One that keeps failing is left out for a while (epay.health), unless nothing else is left.
+     *
+     * @return array<int,array{key:string,label:string,channel:string,verified:bool,logo:?string}>
+     */
     public function available(?Money $amount = null, ?string $merchant = null): array
     {
-        $result = [];
+        $result = $hidden = [];
         foreach ($this->configured() as $name) {
             try {
                 $gateway = $this->driver($name, $merchant);
@@ -647,10 +724,15 @@ class EPayManager
                 }
             }
             // Under fake() every method is the fake driver, but keeps its own key so your checks still work.
-            $result[] = ($this->faked ? ['key' => $name] : []) + $gateway->metadata();
+            $method = ($this->faked ? ['key' => $name] : []) + $gateway->metadata();
+            if (! $this->faked && $this->health()->isHidden($name, $merchant)) {
+                $hidden[] = $method;
+            } else {
+                $result[] = $method;
+            }
         }
 
-        return array_values(array_unique($result, SORT_REGULAR));
+        return array_values(array_unique($result ?: $hidden, SORT_REGULAR));
     }
 
     public function withCredentials(string $name, array $credentials): PaymentGateway

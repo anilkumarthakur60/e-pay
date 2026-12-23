@@ -2,6 +2,7 @@
 
 use Anil\EPay\Http\Controllers\CallbackController;
 use Anil\EPay\Http\Controllers\FakeCheckoutController;
+use Anil\EPay\Http\Controllers\PaymentLinkController;
 use Anil\EPay\Http\Controllers\QrStatusController;
 use Anil\EPay\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,8 @@ Route::prefix($prefix)
             ->name('cancel');
         Route::get('fake/{reference}', [FakeCheckoutController::class, 'show'])->name('fake.show');
         Route::post('fake/{reference}', [FakeCheckoutController::class, 'settle'])->name('fake.settle');
+        Route::get('pay/{code}', [PaymentLinkController::class, 'show'])->name('pay.show');
+        Route::post('pay/{code}', [PaymentLinkController::class, 'start'])->name('pay.start');
         Route::get('qr/status/{reference}', [QrStatusController::class, 'status'])->name('qr.status');
         Route::get('qr/{reference}', [QrStatusController::class, 'page'])->name('qr.page');
     });

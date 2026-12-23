@@ -34,6 +34,16 @@ enum PaymentStatus: string
         return (string) __('epay::messages.status.'.$this->value);
     }
 
+    /**
+     * Statuses of a payment that was paid, whether or not money was returned later.
+     *
+     * @return array<int, self>
+     */
+    public static function paid(): array
+    {
+        return [self::Completed, self::PartiallyRefunded, self::Refunded];
+    }
+
     public function needsRecheck(): bool
     {
         return in_array($this, [self::Initiated, self::Pending, self::Ambiguous, self::NotFound], true);

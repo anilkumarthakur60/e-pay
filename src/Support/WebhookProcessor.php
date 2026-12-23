@@ -50,10 +50,10 @@ class WebhookProcessor
         $this->recorder->recordCallback($result->reference, $request->all());
 
         // An unsigned message is only a hint: ask the provider, using what was stored at checkout.
-        $verified = $result->verified ? $result : $gateway->verify($result->reference, $tx?->money(), [
+        $verified = $result->verified ? $result : $this->manager->ask($driver, 'verify', $result->reference, $merchant, fn () => $gateway->verify($result->reference, $tx?->money(), [
             'provider_reference' => $tx->provider_reference ?? $result->providerReference,
             'webhook' => $request->all(),
-        ]);
+        ]));
         $this->recorder->recordResult($verified, $driver, 'webhook');
 
         // Some providers (NepalPay QR) expect a signed acknowledgement body built by the driver.

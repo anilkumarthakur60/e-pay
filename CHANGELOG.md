@@ -47,4 +47,11 @@
 - After a payment's expiry time, rechecks keep their normal timing instead of all running at once.
 - Webhooks and customer callbacks no longer share one rate-limit count.
 - A forged callback to a custom driver built on `AbstractRedirectWalletDriver` is rejected instead of causing an error.
+- `ProviderError` and `CallbackRejected` events, `epay:report`, and optional hiding of a provider that keeps failing (`EPAY_HIDE_AFTER_FAILURES`).
+- `epay:reconcile` compares payments with a settlement CSV and can record settlement date, fee and net amount.
+- `epay:export` writes a CSV with Gregorian and Bikram Sambat dates.
+- `EPay::paymentLink()` for collecting a payment through a shared address.
+- New columns `net_amount`, `settled_at` and `payment_link_id` on `epay_transactions`, and a new table `epay_payment_links`.
+- A malformed unsigned webhook gets 401 instead of a server error.
+- Livewire and Inertia examples.
 - Runnable example: an order with retry and refund.

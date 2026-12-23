@@ -22,6 +22,7 @@ use Anil\EPay\Exceptions\AmountMismatchException;
 use Anil\EPay\Exceptions\EPayException;
 use Anil\EPay\Exceptions\ReferenceAlreadyUsedException;
 use Anil\EPay\Jobs\RecheckPendingPayment;
+use Anil\EPay\Models\PaymentLink;
 use Anil\EPay\Models\Refund;
 use Anil\EPay\Models\Transaction;
 use Carbon\CarbonInterface;
@@ -49,7 +50,7 @@ class TransactionRecorder
         return (bool) $this->config->get('epay.persistence.enabled', true);
     }
 
-    public function recordInitiated(string $driverName, PaymentGateway $gateway, PaymentRequest $request, ?string $providerReference = null, mixed $payable = null, ?string $merchant = null): ?Transaction
+    public function recordInitiated(string $driverName, PaymentGateway $gateway, PaymentRequest $request, ?string $providerReference = null, mixed $payable = null, ?string $merchant = null, ?PaymentLink $link = null): ?Transaction
     {
         $result = new PaymentResult(PaymentStatus::Initiated, $gateway->name(), $request->reference, $providerReference, $request->totalAmount());
         $tx = null;
@@ -78,7 +79,7 @@ class TransactionRecorder
                     'payable_type' => $payable ? $payable->getMorphClass() : null,
                     'payable_id' => $payable?->getKey(),
                     'next_recheck_at' => $firstCheck,
-                ] + ($merchant === null ? [] : ['merchant' => $merchant]));
+                ] + ($merchant === null ? [] : ['merchant' => $merchant]) + ($link === null ? [] : ['payment_link_id' => $link->id]));
             } catch (UniqueConstraintViolationException) {
                 // Another request stored the same reference after the check above.
                 throw ReferenceAlreadyUsedException::for($request->reference);
@@ -229,10 +230,16 @@ class TransactionRecorder
     /** Runs after the commit, so two attempts finishing together cannot both miss each other. */
     protected function isDuplicate(Transaction $tx): bool
     {
-        return $tx->payable_type !== null && Transaction::query()
+        $link = $tx->getAttributes()['payment_link_id'] ?? null;
+        $same = match (true) {
+            $tx->payable_type !== null => ['payable_type' => $tx->payable_type, 'payable_id' => $tx->payable_id],
+            $link !== null => ['payment_link_id' => $link],
+            default => null,
+        };
+
+        return $same !== null && Transaction::query()
             ->whereKeyNot($tx->id)
-            ->where('payable_type', $tx->payable_type)
-            ->where('payable_id', $tx->payable_id)
+            ->where($same)
             ->whereIn('status', [PaymentStatus::Completed, PaymentStatus::PartiallyRefunded])
             ->exists();
     }

@@ -4,11 +4,14 @@ namespace Anil\EPay;
 
 use Anil\EPay\Console\CheckCommand;
 use Anil\EPay\Console\DriversCommand;
+use Anil\EPay\Console\ExportCommand;
 use Anil\EPay\Console\InstallCommand;
 use Anil\EPay\Console\MakeDriverCommand;
 use Anil\EPay\Console\PruneCommand;
 use Anil\EPay\Console\RecheckCommand;
+use Anil\EPay\Console\ReconcileCommand;
 use Anil\EPay\Console\RefundCommand;
+use Anil\EPay\Console\ReportCommand;
 use Anil\EPay\Console\StatusCommand;
 use Anil\EPay\Console\WebhookReplayCommand;
 use Anil\EPay\Contracts\PaymentGateway;
@@ -61,6 +64,9 @@ class EPayServiceProvider extends ServiceProvider
                 MakeDriverCommand::class,
                 StatusCommand::class,
                 WebhookReplayCommand::class,
+                ReportCommand::class,
+                ReconcileCommand::class,
+                ExportCommand::class,
             ]);
         }
     }

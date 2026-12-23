@@ -56,7 +56,7 @@ class CheckCommand extends Command
             /** @var array<string, mixed> $cfg */
             $cfg = config("epay.drivers.$name", []);
             $hasAnyCredential = collect($cfg)
-                ->except(['driver', 'mode', 'acquirer', 'uses', 'response_method', 'locale', 'rest_auth', 'endpoint_override', 'qr_image', 'label', 'channel', 'logo', 'verified', 'allow_live', 'currencies', 'min_amount_paisa', 'max_amount_paisa'])
+                ->except(['driver', 'mode', 'acquirer', 'uses', 'response_method', 'locale', 'rest_auth', 'endpoint_override', 'qr_image', 'label', 'channel', 'logo', 'verified', 'allow_live', 'currencies', 'min_amount_paisa', 'max_amount_paisa', 'settlement'])
                 ->reject(fn ($v, $k) => str_ends_with((string) $k, '_url') || str_ends_with((string) $k, '_page'))
                 ->filter()
                 ->isNotEmpty();

@@ -7,8 +7,10 @@ use Anil\EPay\Contracts\SupportsWebhook;
 use Anil\EPay\Drivers\AbstractDriver;
 use Anil\EPay\Enums\Capability;
 use Anil\EPay\EPayManager;
+use Anil\EPay\Events\CallbackRejected;
 use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\EPayException;
+use Anil\EPay\Exceptions\InvalidSignatureException;
 use Anil\EPay\Jobs\ProcessWebhook;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Models\Webhook;
@@ -43,6 +45,8 @@ class WebhookController extends Controller
         }
 
         if (! $gateway->verifyWebhookSignature($request) && ! $this->isAllowedUnsigned($gateway, $request)) {
+            CallbackRejected::report(InvalidSignatureException::for($driver), $driver, 'webhook', rescue(fn () => $gateway->referenceFromCallback($request->all()), report: false), $merchant, $request->ip());
+
             return response()->json(['message' => 'Invalid signature.'], 401);
         }
 
@@ -74,6 +78,7 @@ class WebhookController extends Controller
 
             return response()->json($this->processor->process($webhook, $request));
         } catch (EPayException $e) {
+            CallbackRejected::report($e, $driver, 'webhook', rescue(fn () => $gateway->referenceFromCallback($request->all()), report: false), $merchant, $request->ip());
             report($e);
 
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);

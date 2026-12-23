@@ -2,6 +2,8 @@
 
 namespace Anil\EPay\Jobs;
 
+use Anil\EPay\Events\CallbackRejected;
+use Anil\EPay\Exceptions\EPayException;
 use Anil\EPay\Models\Webhook;
 use Anil\EPay\Support\WebhookProcessor;
 use Illuminate\Bus\Queueable;
@@ -25,7 +27,15 @@ class ProcessWebhook implements ShouldQueue
     {
         $webhook = Webhook::find($this->webhookId);
         if ($webhook && ! $webhook->isPruned()) {
-            $processor->process($webhook);
+            try {
+                $processor->process($webhook);
+            } catch (EPayException $e) {
+                if ($this->attempts() === 1) {
+                    CallbackRejected::report($e, $webhook->driver, 'webhook', $webhook->reference, $webhook->headers['merchant'] ?? null);
+                }
+
+                throw $e;
+            }
         }
     }
 }
