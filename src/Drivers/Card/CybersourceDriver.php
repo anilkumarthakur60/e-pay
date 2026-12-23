@@ -545,7 +545,7 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
             'sort' => 'submitTimeUtc:desc',
         ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-        $data = $this->restPost(self::TSS_SEARCH_PATH, $body, 'transaction search');
+        $data = $this->restPost(self::TSS_SEARCH_PATH, $body, 'transaction search', retry: true);
 
         $summaries = $data['_embedded']['transactionSummaries'] ?? [];
         if (! is_array($summaries) || $summaries === []) {
@@ -696,11 +696,11 @@ class CybersourceDriver extends AbstractDriver implements SupportsRefund, Suppor
     // ---------------------------------------------------------------- REST plumbing
 
     /** POST a JSON body with REST auth headers and return the decoded body; throws on HTTP error. */
-    protected function restPost(string $path, string $body, string $context): array
+    protected function restPost(string $path, string $body, string $context, bool $retry = false): array
     {
         $url = rtrim($this->endpoint('api'), '/').$path;
 
-        $response = $this->http()
+        $response = $this->http($retry)
             ->withHeaders($this->restHeaders('post', $path, $body))
             ->withBody($body, 'application/json')
             ->post($url);

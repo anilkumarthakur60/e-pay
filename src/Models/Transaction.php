@@ -132,7 +132,7 @@ class Transaction extends Model
 
     public function scopePending(Builder $q): Builder
     {
-        return $q->whereIn('status', [PaymentStatus::Initiated->value, PaymentStatus::Pending->value, PaymentStatus::Ambiguous->value]);
+        return $q->whereIn('status', [PaymentStatus::Initiated->value, PaymentStatus::Pending->value, PaymentStatus::Ambiguous->value, PaymentStatus::NotFound->value]);
     }
 
     public function scopeDueForRecheck(Builder $q): Builder

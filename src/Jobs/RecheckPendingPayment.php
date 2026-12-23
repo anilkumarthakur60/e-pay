@@ -8,18 +8,21 @@ use Anil\EPay\EPayManager;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Support\TransactionRecorder;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
 
-class RecheckPendingPayment implements ShouldBeUnique, ShouldQueue
+class RecheckPendingPayment implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 1;
+
+    /** Releases the lock if a queued job is lost, so later checks are not blocked forever. */
+    public int $uniqueFor = 172800;
 
     public function __construct(public readonly string $reference) {}
 
@@ -30,9 +33,9 @@ class RecheckPendingPayment implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $backoff = config('epay.recheck.backoff_minutes', [1, 5, 15, 60, 360, 1440]);
-        if ($tx->attempts >= count($backoff) + 1) {
-            $recorder->recordResult(new PaymentResult(PaymentStatus::Ambiguous, $tx->provider, $tx->reference, $tx->provider_reference, $tx->money(), verified: false, message: 'Recheck attempts exhausted; manual review required'), $tx->driver, 'recheck');
+        $limit = count($recorder->backoff($tx->driver));
+        if ($tx->attempts >= $limit) {
+            $this->giveUp($tx, $recorder);
 
             return;
         }
@@ -45,7 +48,22 @@ class RecheckPendingPayment implements ShouldBeUnique, ShouldQueue
             $result = new PaymentResult(PaymentStatus::Pending, $tx->provider, $tx->reference, $tx->provider_reference, $tx->money(), message: $e->getMessage());
         }
 
-        $recorder->recordResult($result, $tx->driver, 'recheck');
+        $tx = $recorder->recordResult($result, $tx->driver, 'recheck');
+        if ($tx && $tx->status->needsRecheck() && $tx->attempts >= $limit) {
+            $this->giveUp($tx, $recorder);
+        }
+    }
+
+    protected function giveUp(Transaction $tx, TransactionRecorder $recorder): void
+    {
+        $recorder->recordResult(new PaymentResult(
+            PaymentStatus::Ambiguous,
+            $tx->provider,
+            $tx->reference,
+            $tx->provider_reference,
+            verified: false,
+            message: 'Recheck attempts exhausted; manual review required',
+        ), $tx->driver);
     }
 
     public function uniqueId(): string

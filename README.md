@@ -88,7 +88,7 @@ Pending or ambiguous results are re-verified automatically by the `RecheckPendin
 $schedule->command('epay:recheck')->everyFiveMinutes();
 ```
 
-Rechecks require a running queue worker. The package schedules the first recheck at checkout and continues unresolved results until terminal or exhausted.
+Automatic rechecks need a running queue worker. The first is queued at checkout and they continue until the payment is resolved or all six are used; the payment is then left `ambiguous` for manual review. With the `sync` queue connection nothing is queued, so the scheduled `epay:recheck` command is the only recheck.
 
 ## Choosing a driver
 
@@ -139,11 +139,11 @@ Extend `Anil\EPay\Drivers\AbstractDriver`, implement `name()`, `endpointMap()`, 
 ## Security model
 
 - Signatures on callbacks are always verified (timing-safe).
-- Amounts are always compared against the stored transaction.
+- A payment completes only from a result verified with the provider, and its amount must match the stored one. MyPay and Fonepay QR report no amount; those payments are marked `amount_unverified` (see the [QR guide](docs/guides/qr.md)).
 - Transactions move forward only (an attacker cannot replay an old callback to flip a completed order).
 - Secrets are redacted from every log line and stored payload.
 - Endpoints are hard-coded per mode; a sandbox key can never hit a live URL.
-- The fake checkout page is unavailable when `APP_ENV=production`.
+- The `fake` and `log` drivers are refused when `APP_ENV=production` unless `allow_live` is set.
 
 ## Provider docs
 

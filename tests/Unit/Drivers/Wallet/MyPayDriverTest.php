@@ -240,8 +240,8 @@ it('carries the MerchantTransactionId from initiate through the manager into ver
 
     $result = $manager->confirm('ORDER-MYPAY-FLOW', 'mypay');
 
-    expect($result->status)->toBe(PaymentStatus::Ambiguous)
-        ->and($result->verified)->toBeFalse()
+    expect($result->status)->toBe(PaymentStatus::Completed)
+        ->and($result->verified)->toBeTrue()
         ->and($result->amount)->toBeNull()
         ->and($result->meta['amount_unverified'])->toBeTrue();
     Http::assertSent(fn (Request $r) => $r->url() === MYPAY_STATUS && $r['MerchantTransactionId'] === MYPAY_MTID);

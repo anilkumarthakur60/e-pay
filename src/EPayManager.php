@@ -21,6 +21,7 @@ use Anil\EPay\Events\RefundFailed;
 use Anil\EPay\Events\RefundProcessed;
 use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\EPayException;
+use Anil\EPay\Exceptions\GatewayException;
 use Anil\EPay\Exceptions\ReferenceAlreadyUsedException;
 use Anil\EPay\Exceptions\TransactionNotFoundException;
 use Anil\EPay\Exceptions\UnsupportedOperationException;
@@ -100,9 +101,9 @@ class EPayManager
         }
         $cfg = $this->normalize($name, $cfg);
         if (in_array($cfg['driver'], ['fake', 'log'], true)
-            && ($cfg['mode'] ?? 'sandbox') === 'live'
             && ! ($cfg['allow_live'] ?? false)
-            && ! $this->app->environment(['local', 'testing'])) {
+            && ($this->app->environment('production')
+                || ($cfg['mode'] === 'live' && ! $this->app->environment(['local', 'testing'])))) {
             throw ConfigurationException::testingDriverInLive($name);
         }
         $unverified = [
@@ -223,15 +224,7 @@ class EPayManager
         $context += ['provider_reference' => $tx?->provider_reference];
 
         $result = $gateway->verify($reference, $expected instanceof Money ? $expected : null, $context);
-        if ($result->status === PaymentStatus::Completed
-            && ($result->meta['amount_unverified'] ?? false) === true) {
-            $result = $result->with([
-                'status' => PaymentStatus::Ambiguous,
-                'verified' => false,
-                'amount' => null,
-                'message' => 'Provider confirmed success but did not confirm the paid amount.',
-            ]);
-        }
+        $result = $this->recorder()->normalize($result);
         $this->recorder()->recordResult($result, $name);
 
         return $result;
@@ -272,11 +265,7 @@ class EPayManager
             'reason' => $reason,
             'refunded_at' => now(),
         ]);
-        $tx->refunded_amount += $refundAmount->paisa;
-        $tx->status = $tx->refunded_amount >= $tx->amount
-            ? PaymentStatus::Refunded
-            : PaymentStatus::PartiallyRefunded;
-        $tx->save();
+        $this->applyRefund($tx, $refundAmount->paisa);
 
         return $refund;
     }
@@ -313,10 +302,7 @@ class EPayManager
 
     public function refund(string $reference, ?Money $amount = null, ?string $reason = null, array $meta = []): RefundResult
     {
-        $gateway = null;
-        $refund = null;
-
-        [$tx, $refund, $gateway] = DB::transaction(function () use ($reference, $amount, $reason) {
+        [$tx, $refund, $gateway, $amount] = DB::transaction(function () use ($reference, $amount, $reason) {
             $tx = Transaction::reference($reference)->lockForUpdate()->first();
             if (! $tx) {
                 throw TransactionNotFoundException::for($reference);
@@ -332,7 +318,12 @@ class EPayManager
                 throw UnsupportedOperationException::for($gatewayName instanceof Provider ? $gatewayName->value : (string) $gatewayName, 'refund');
             }
 
-            $remaining = $tx->amount - $tx->refunded_amount;
+            if (Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Unknown)->exists()) {
+                throw new EPayException("An earlier refund for [{$reference}] has an unknown outcome. Check it with the provider and call EPay::resolveRefund() before refunding again.");
+            }
+
+            $reserved = (int) Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Pending)->sum('amount');
+            $remaining = $tx->amount - $tx->refunded_amount - $reserved;
             $refundAmount = $amount ?? Money::paisa($remaining, $tx->currency);
             if ($refundAmount->paisa <= 0 || $refundAmount->paisa > $remaining) {
                 throw new EPayException("Refund amount exceeds the remaining refundable balance for [{$reference}].");
@@ -347,14 +338,16 @@ class EPayManager
                 'response_payload' => [],
             ]);
 
-            return [$tx, $refund, $gateway];
+            // Drivers read a null amount as "refund everything", which is only right for an untouched payment.
+            $sendAmount = $amount === null && $refundAmount->paisa === $tx->amount ? null : $refundAmount;
+
+            return [$tx, $refund, $gateway, $sendAmount];
         });
 
         try {
             $result = $gateway->refund(new RefundRequest($reference, $tx->provider_reference, $amount, $reason, $meta));
         } catch (Throwable $e) {
-            $unknown = str_contains(strtolower($e->getMessage()), 'timeout')
-                || str_contains(strtolower($e->getMessage()), 'timed out');
+            $unknown = $this->refundMayHaveHappened($e);
             $refund->status = $unknown ? RefundStatus::Unknown : RefundStatus::Failed;
             $refund->failure_reason = $e->getMessage();
             $refund->save();
@@ -376,11 +369,7 @@ class EPayManager
             $refund->save();
 
             if ($result->success) {
-                $lockedTx->refunded_amount = (int) $lockedTx->refunded_amount + (int) $refund->amount;
-                $lockedTx->status = $lockedTx->refunded_amount >= $lockedTx->amount
-                    ? PaymentStatus::Refunded
-                    : PaymentStatus::PartiallyRefunded;
-                $lockedTx->save();
+                $this->applyRefund($lockedTx, $refund->amount);
             }
         });
 
@@ -391,6 +380,54 @@ class EPayManager
         }
 
         return $result;
+    }
+
+    /** Only a clear rejection, or an error raised before the request was sent, proves no money moved. */
+    protected function refundMayHaveHappened(Throwable $e): bool
+    {
+        if (! $e instanceof EPayException) {
+            return true;
+        }
+        $http = $e instanceof GatewayException ? $e->httpStatus : null;
+
+        return $http !== null && ($http < 400 || $http === 408 || $http >= 500);
+    }
+
+    /**
+     * Settle a refund left pending or unknown, after checking the real outcome with the provider.
+     */
+    public function resolveRefund(string $refundId, bool $succeeded, ?string $providerReference = null): Refund
+    {
+        [$tx, $refund] = DB::transaction(function () use ($refundId, $succeeded, $providerReference) {
+            $tx = Transaction::whereKey(Refund::findOrFail($refundId)->transaction_id)->lockForUpdate()->firstOrFail();
+            $refund = Refund::whereKey($refundId)->lockForUpdate()->firstOrFail();
+            if (! in_array($refund->status, [RefundStatus::Pending, RefundStatus::Unknown], true)) {
+                throw new EPayException("Refund [{$refundId}] is already {$refund->status->value}.");
+            }
+            $refund->provider_reference = $providerReference ?? $refund->provider_reference;
+            $refund->status = $succeeded ? RefundStatus::Completed : RefundStatus::Failed;
+            $refund->refunded_at = $succeeded ? now() : null;
+            $refund->save();
+            if ($succeeded) {
+                $this->applyRefund($tx, $refund->amount);
+            }
+
+            return [$tx, $refund];
+        });
+
+        $result = new RefundResult($succeeded, $tx->provider, $tx->reference, $refund->provider_reference, Money::paisa($refund->amount, $refund->currency), 'Resolved manually');
+        event($succeeded ? new RefundProcessed($result, $tx) : new RefundFailed($result, $tx));
+
+        return $refund;
+    }
+
+    protected function applyRefund(Transaction $tx, int $paisa): void
+    {
+        $tx->refunded_amount += $paisa;
+        $tx->status = $tx->refunded_amount >= $tx->amount
+            ? PaymentStatus::Refunded
+            : PaymentStatus::PartiallyRefunded;
+        $tx->save();
     }
 
     // --------------------------------------------------------------- registration

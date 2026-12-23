@@ -12,6 +12,10 @@
 - Recheck job with back-off, `epay:install`, `epay:check`, `epay:drivers`, `epay:recheck` commands.
 - `EPay::fake()` test helper.
 - Audit against official documentation: eSewa, Khalti, IME Pay, MyPay, connectIPS, Fonepay, NepalPay QR, Cybersource and NPS sandbox corrected to the published contracts.
+- Payment safety: callbacks always verify with the provider reference stored at checkout; unverified results never complete a payment; unreachable providers leave the payment open and queue a recheck.
+- Rechecks continue through the whole back-off schedule, including after `not_found`, and only scheduled checks use up attempts.
+- Refund requests are never retried automatically. Unclear outcomes are stored as `unknown` and block further refunds until `EPay::resolveRefund()`.
+- POST callbacks work on Laravel 12 (CSRF exclusion).
 - Khalti refund API (`SupportsRefund`).
 - Cybersource: Merchant POST URL webhook (`SupportsWebhook`), refund via REST (`SupportsRefund`), JWT shared-secret auth (`rest_auth=jwt`), `locale` default changed from `en` to `en-us` (changes the signed form).
 - Fonepay Dynamic QR (`SupportsQr`) with separate `qr_username` / `qr_password`.

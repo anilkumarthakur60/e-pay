@@ -33,7 +33,7 @@ abstract class TestCase extends Orchestra
     }
 
     /** Set credentials for a driver instance in config. */
-    protected function configureDriver(string $name, array $config): void
+    public function configureDriver(string $name, array $config): void
     {
         config()->set("epay.drivers.$name", array_merge(config("epay.drivers.$name", []), $config));
         app(EPayManager::class)->forget($name);

@@ -282,11 +282,11 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
                 }
             }
         }
-        $this->log('error', 'Unparseable verificationMerchant response', ['status' => $response->status(), 'body' => substr($body, 0, 500)]);
+        $this->log('error', 'Unparseable verificationMerchant response', $this->describeBody($response));
         throw new GatewayException(
             sprintf('%s: unparseable response (HTTP %d) during verificationMerchant.', $this->name()->label(), $response->status()),
             null,
-            ['body' => $body],
+            $this->describeBody($response),
             $response->status(),
         );
     }
@@ -343,7 +343,7 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
 
     /**
      * Status of a dynamic-QR payment (thirdPartyDynamicQrGetStatus). The API returns no amount, so a
-     * `success` carries $expectedAmount. The kit's "pending" example is identical to "failed", so treat
+     * `success` has a null amount and meta['amount_unverified'] = true. The kit's "pending" example is identical to "failed", so treat
      * `failed` as final only after the QR has expired on your side.
      */
     public function qrStatus(string $reference, ?Money $expectedAmount = null): PaymentResult

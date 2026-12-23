@@ -261,7 +261,7 @@ class KhaltiDriver extends AbstractDriver implements SupportsRefund
         }
 
         $url = str_replace('{transaction_id}', rawurlencode($transactionId), $this->endpoint('refund'));
-        $response = $this->client()->post($url, $body === [] ? (object) [] : $body);
+        $response = $this->client(retry: false)->post($url, $body === [] ? (object) [] : $body);
         $data = $this->json($response, 'refund');
 
         if ($response->failed()) {
@@ -304,9 +304,9 @@ class KhaltiDriver extends AbstractDriver implements SupportsRefund
         return isset($data['detail']) && is_string($data['detail']) && str_contains(strtolower($data['detail']), 'not found');
     }
 
-    protected function client(): PendingRequest
+    protected function client(bool $retry = true): PendingRequest
     {
-        return $this->http()->withHeaders(['Authorization' => 'Key '.$this->cfg('secret_key')]);
+        return $this->http($retry)->withHeaders(['Authorization' => 'Key '.$this->cfg('secret_key')]);
     }
 
     protected function mapStatus(?string $native): PaymentStatus

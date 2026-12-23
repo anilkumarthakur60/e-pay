@@ -10,8 +10,8 @@ Ensure queue workers and Laravel scheduler are running, provider status credenti
 
 ## Live driver is refused
 
-Set `allow_live=true` only after certifying an unverified provider. The package refuses fake, log and unverified drivers in live mode by default.
+Set `allow_live=true` only after certifying an unverified provider. The package refuses unverified drivers in live mode, and refuses `fake` and `log` whenever `APP_ENV=production`, even with `EPAY_MODE=sandbox`.
 
 ## Refund exceeds balance
 
-Compare the refunded amount with the stored `amount` and `refunded_amount`. Retried timed-out refunds remain `unknown` until reconciled.
+Compare the refunded amount with the stored `amount` and `refunded_amount`. A refund with an unclear outcome stays `unknown` and blocks further refunds until you call `EPay::resolveRefund()`.

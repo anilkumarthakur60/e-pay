@@ -172,59 +172,59 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 #### 1.1 References and attempts
 
-- [ ] 1.1.1 **P0 Bug** — Starting a payment with an existing reference resets a paid transaction to `initiated` and replaces its provider reference. *Reproduced.* Reject a reused reference with a clear exception; never overwrite.
-- [ ] 1.1.2 **P0 Improve** — Save the transaction before calling the provider, then add the provider reference. Today a database failure after the call leaves a live payment link with no record.
-- [ ] 1.1.3 **P0 Feature** — Support several attempts per order: one row and one new reference per attempt, linked through `payable`.
+- [x] 1.1.1 **P0 Bug** — Starting a payment with an existing reference resets a paid transaction to `initiated` and replaces its provider reference. *Reproduced.* Reject a reused reference with a clear exception; never overwrite.
+- [x] 1.1.2 **P0 Improve** — Save the transaction before calling the provider, then add the provider reference. Today a database failure after the call leaves a live payment link with no record.
+- [x] 1.1.3 **P0 Feature** — Support several attempts per order: one row and one new reference per attempt, linked through `payable`.
 - [ ] 1.1.4 **P1 Feature** — Handle two successful attempts for one order: keep both and fire a duplicate-payment event so the application can refund one.
 - [ ] 1.1.5 **P1 Improve** — Generate and validate references against the chosen driver's limits before any request (connectIPS 20, Fonepay 25, MyPay at least 6, eSewa no underscore).
-- [ ] 1.1.6 **P1 Bug** — Store `payable_type` with `getMorphClass()` so applications using a morph map can load the relation.
+- [x] 1.1.6 **P1 Bug** — Store `payable_type` with `getMorphClass()` so applications using a morph map can load the relation.
 
 #### 1.2 Callbacks
 
-- [ ] 1.2.1 **P0 Bug** — Anyone who knows a reference can open the cancel URL and permanently cancel a payment, even if it is then paid. *Reproduced.* Verify with the provider first; if it cannot confirm, leave the payment pending.
-- [ ] 1.2.2 **P0 Bug** — A forged callback with a bad signature permanently fails a real payment. *Reproduced.* Reject and log it without changing the transaction.
+- [x] 1.2.1 **P0 Bug** — Anyone who knows a reference can open the cancel URL and permanently cancel a payment, even if it is then paid. *Reproduced.* Verify with the provider first; if it cannot confirm, leave the payment pending.
+- [x] 1.2.2 **P0 Bug** — A forged callback with a bad signature permanently fails a real payment. *Reproduced.* Reject and log it without changing the transaction.
 - [ ] 1.2.3 **P0 Bug** — A callback for one driver can complete a transaction started with another. *Reproduced:* a Khalti transaction was completed through the `fake` callback. Require the route, webhook and `confirm()` driver to match the stored driver and mode.
-- [ ] 1.2.4 **P0 Bug** — The fake driver's callback route still works in production; only its checkout page is blocked. *Reproduced.* Refuse the `fake` and `log` drivers in production unless explicitly allowed.
-- [ ] 1.2.5 **P0 Bug** — A callback with an unknown reference creates a transaction with amount 0. *Reproduced.* Log it and create nothing.
-- [ ] 1.2.6 **P1 Improve** — If verification fails because the provider is down, keep the payment pending and queue a recheck. Today the error is reported and nothing is scheduled.
+- [x] 1.2.4 **P0 Bug** — The fake driver's callback route still works in production; only its checkout page is blocked. *Reproduced.* Refuse the `fake` and `log` drivers in production unless explicitly allowed.
+- [x] 1.2.5 **P0 Bug** — A callback with an unknown reference creates a transaction with amount 0. *Reproduced.* Log it and create nothing.
+- [x] 1.2.6 **P1 Improve** — If verification fails because the provider is down, keep the payment pending and queue a recheck. Today the error is reported and nothing is scheduled.
 
 #### 1.3 Statuses and simultaneous requests
 
-- [ ] 1.3.1 **P0 Bug** — `cancelled`, `failed` and `expired` can never become `completed`, so a late confirmed payment is ignored. Allow that move only for a verified result with a matching amount.
-- [ ] 1.3.2 **P0 Bug** — Results are saved without a lock, so a callback, webhook and recheck arriving together can each fire `PaymentSucceeded`. Lock the row, re-read it, and fire events after commit.
-- [ ] 1.3.3 **P1 Improve** — `confirm()` on a completed transaction returns the stored result without another provider call, with an option to force a refresh.
+- [x] 1.3.1 **P0 Bug** — `cancelled`, `failed` and `expired` can never become `completed`, so a late confirmed payment is ignored. Allow that move only for a verified result with a matching amount.
+- [x] 1.3.2 **P0 Bug** — Results are saved without a lock, so a callback, webhook and recheck arriving together can each fire `PaymentSucceeded`. Lock the row, re-read it, and fire events after commit.
+- [x] 1.3.3 **P1 Improve** — `confirm()` on a completed transaction returns the stored result without another provider call, with an option to force a refresh.
 - [ ] 1.3.4 **P1 Feature** — Keep a history of status changes with source (callback, webhook, recheck, manual) and time.
-- [ ] 1.3.5 **P1 Bug** — The recheck job defines a unique ID but does not implement `ShouldBeUnique`, so duplicate jobs can run.
+- [x] 1.3.5 **P1 Bug** — The recheck job defines a unique ID but does not implement `ShouldBeUnique`, so duplicate jobs can run.
 
 #### 1.4 Amounts
 
-- [ ] 1.4.1 **P0 Bug** — A verified result is saved without comparing its amount. *Reproduced:* a Rs 100 transaction was completed by a verified Rs 1 result. Signed webhooks follow this path. Check amount and currency in the recorder, for every source.
-- [ ] 1.4.2 **P0 Improve** — MyPay status and Fonepay QR status return no amount. Mark such results as "amount not confirmed by provider" and document the risk.
-- [ ] 1.4.3 **P1 Improve** — Convert rupee strings to paisa without floats, and reject more than two decimals instead of rounding.
+- [x] 1.4.1 **P0 Bug** — A verified result is saved without comparing its amount. *Reproduced:* a Rs 100 transaction was completed by a verified Rs 1 result. Signed webhooks follow this path. Check amount and currency in the recorder, for every source.
+- [x] 1.4.2 **P0 Improve** — MyPay status and Fonepay QR status return no amount. Mark such results as "amount not confirmed by provider" and document the risk.
+- [x] 1.4.3 **P1 Improve** — Convert rupee strings to paisa without floats, and reject more than two decimals instead of rounding.
 - [ ] 1.4.4 **P1 Feature** — Validate each provider's minimum, maximum and supported currencies before redirecting.
 
 #### 1.5 Rechecks
 
-- [ ] 1.5.1 **P0 Bug** — Automatic rechecks stop after the first pending result, although the README promises six. *Reproduced.* Queue the next one after every unresolved result.
-- [ ] 1.5.2 **P0 Improve** — Schedule a recheck when a payment starts. Today a payment whose customer never returns is found only if the application schedules `epay:recheck`.
-- [ ] 1.5.3 **P0 Bug** — `not_found` ends rechecking, although a provider may return it before the customer has paid. Keep checking until the payment expires.
+- [x] 1.5.1 **P0 Bug** — Automatic rechecks stop after the first pending result, although the README promises six. *Reproduced.* Queue the next one after every unresolved result.
+- [x] 1.5.2 **P0 Improve** — Schedule a recheck when a payment starts. Today a payment whose customer never returns is found only if the application schedules `epay:recheck`.
+- [x] 1.5.3 **P0 Bug** — `not_found` ends rechecking, although a provider may return it before the customer has paid. Keep checking until the payment expires.
 - [ ] 1.5.4 **P1 Improve** — Running out of rechecks is recorded as a *verified* expiry. Record it as unresolved, and report it for manual review.
-- [ ] 1.5.5 **P1 Improve** — Set recheck timing per driver, using `expires_at` where the provider returns one.
+- [x] 1.5.5 **P1 Improve** — Set recheck timing per driver, using `expires_at` where the provider returns one.
 
 #### 1.6 Webhooks
 
-- [ ] 1.6.1 **P0 Bug** — An allowlisted IP address bypasses a *failed* signature check, even for providers that sign. Use the allowlist only for drivers without signatures.
-- [ ] 1.6.2 **P1 Bug** — Webhooks share the limit of 60 requests a minute per IP. A provider sending from one address could be blocked. Give webhooks a separate, higher limit.
+- [x] 1.6.1 **P0 Bug** — An allowlisted IP address bypasses a *failed* signature check, even for providers that sign. Use the allowlist only for drivers without signatures.
+- [x] 1.6.2 **P1 Bug** — Webhooks share the limit of 60 requests a minute per IP. A provider sending from one address could be blocked. Give webhooks a separate, higher limit.
 - [ ] 1.6.3 **P1 Feature** — Store each webhook once with its raw body and outcome, acknowledge repeats, and allow replay.
 - [ ] 1.6.4 **P1 Improve** — Process webhooks on a queue where the provider does not need the result in the response.
 - [ ] 1.6.5 **P2 Improve** — Support IPv6 ranges in the allowlist.
 
 #### 1.7 Secrets and personal data
 
-- [ ] 1.7.1 **P0 Improve** — Non-JSON provider responses are logged, and raw responses are attached to exceptions, without redaction. Redact both.
+- [x] 1.7.1 **P0 Improve** — Non-JSON provider responses are logged, and raw responses are attached to exceptions, without redaction. Redact both.
 - [ ] 1.7.2 **P1 Improve** — Mask customer email, phone and wallet ID in logs.
 - [ ] 1.7.3 **P1 Improve** — `epay:check` fails when a key file is readable by other users or sits under `public/`, or when a published test credential is used in live mode.
-- [ ] 1.7.4 **P1 Improve** — Stop tracking the empty `.env`. It is in `.gitignore` but still in git, so real credentials added there could be committed.
+- [x] 1.7.4 **P1 Improve** — Stop tracking the empty `.env`. It is in `.gitignore` but still in git, so real credentials added there could be committed.
 
 **Phase 1 is done when** every reproduced bug has a regression test, and forged, repeated, reordered and simultaneous callbacks cannot change a correct outcome.
 
@@ -242,30 +242,30 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 2.1.4 Integer, UUID or ULID keys for `payable`
 - [x] 2.1.5 Combined index for rechecks
 - [ ] 2.1.6 **P0 Improve** — Run migrations up and down on real MySQL, MariaDB and PostgreSQL. Only SQLite has been run.
-- [ ] 2.1.7 **P1 Feature** — Tables for status history (1.3.4) and webhooks (1.6.3).
+- [x] 2.1.7 **P1 Feature** — Tables for status history (1.3.4) and webhooks (1.6.3).
 
 #### 2.2 Use the new columns
 
 - [ ] 2.2.1 **P0 Feature** — Save `mode` at checkout and use it for every later check.
 - [ ] 2.2.2 **P0 Feature** — Save `expires_at` when the provider returns it.
-- [ ] 2.2.3 **P1 Feature** — Save the provider's settlement transaction ID separately from its lookup key. Khalti and IME Pay use different values for each, and support staff need both.
-- [ ] 2.2.4 **P1 Feature** — Save the instrument used (wallet, bank or card brand) when known.
+- [x] 2.2.3 **P1 Feature** — Save the provider's settlement transaction ID separately from its lookup key. Khalti and IME Pay use different values for each, and support staff need both.
+- [x] 2.2.4 **P1 Feature** — Save the instrument used (wallet, bank or card brand) when known.
 
 #### 2.3 Refunds
 
-- [ ] 2.3.1 **P0 Feature** — `Refund` model, status enum and `Transaction::refunds()`.
-- [ ] 2.3.2 **P0 Feature** — `EPay::refund($reference, $amount, $reason)`: check the driver supports it, save the request, call the provider, save the result.
-- [ ] 2.3.3 **P0 Feature** — Lock the transaction and reject refunds above the remaining balance.
-- [ ] 2.3.4 **P0 Bug** — `RefundProcessed` is documented but never fired. Fire it on success, and add `RefundFailed`.
-- [ ] 2.3.5 **P0 Improve** — Treat a timeout as unknown, not failed, so a retry cannot refund twice.
+- [x] 2.3.1 **P0 Feature** — `Refund` model, status enum and `Transaction::refunds()`.
+- [x] 2.3.2 **P0 Feature** — `EPay::refund($reference, $amount, $reason)`: check the driver supports it, save the request, call the provider, save the result.
+- [x] 2.3.3 **P0 Feature** — Lock the transaction and reject refunds above the remaining balance.
+- [x] 2.3.4 **P0 Bug** — `RefundProcessed` is documented but never fired. Fire it on success, and add `RefundFailed`.
+- [x] 2.3.5 **P0 Improve** — Treat a timeout as unknown, not failed, so a retry cannot refund twice.
 - [ ] 2.3.6 **P1 Feature** — Record manual refunds made in a provider dashboard, for drivers without a refund API.
 - [ ] 2.3.7 **P1 Feature** — Detect refunds reported by provider status checks, such as eSewa's full and partial refund statuses.
-- [ ] 2.3.8 **P1 Feature** — `epay:refund` command with confirmation.
+- [x] 2.3.8 **P1 Feature** — `epay:refund` command with confirmation.
 
 #### 2.4 QR payments
 
-- [ ] 2.4.1 **P0 Feature** — `EPay::qr()` that generates a QR and records the transaction. Calling `generateQr()` directly records nothing.
-- [ ] 2.4.2 **P1 Feature** — Status endpoint an application page can poll without exposing payment details.
+- [x] 2.4.1 **P0 Feature** — `EPay::qr()` that generates a QR and records the transaction. Calling `generateQr()` directly records nothing.
+- [x] 2.4.2 **P1 Feature** — Status endpoint an application page can poll without exposing payment details.
 - [ ] 2.4.3 **P1 Feature** — Blade QR page with amount, countdown and automatic redirect.
 - [ ] 2.4.4 **P2 Feature** — Fonepay and NepalPay QR websocket status.
 
@@ -305,7 +305,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 
 #### 3.2 Card gateways
 
-- [ ] 3.2.1 **P0 Improve** — Make JWT the default for Cybersource REST calls before HTTP Signature is withdrawn. Partial: `rest_auth=jwt` exists.
+- [x] 3.2.1 **P0 Improve** — Make JWT the default for Cybersource REST calls before HTTP Signature is withdrawn. Partial: `rest_auth=jwt` exists.
 - [ ] 3.2.2 **P1** — Certify NIC Asia, Global IME and Laxmi Sunrise.
 - [ ] 3.2.3 **P1 Feature** — Cybersource transaction lookup, void and authorisation reversal.
 - [ ] 3.2.4 **P1** — Confirm with NIMB that it issues Secure Acceptance keys.
@@ -362,12 +362,12 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 #### 4.2 Application tools
 
 - [ ] 4.2.1 **P1 Feature** — `EPay::available($amount)`: configured drivers usable for an amount, with label, channel and logo.
-- [ ] 4.2.2 **P1 Feature** — Blade payment method selector, accessible and publishable.
-- [ ] 4.2.3 **P1 Feature** — `HasPayments` trait for orders: `payments()`, `latestPayment()`, `isPaid()`.
+- [x] 4.2.2 **P1 Feature** — Blade payment method selector, accessible and publishable.
+- [x] 4.2.3 **P1 Feature** — `HasPayments` trait for orders: `payments()`, `latestPayment()`, `isPaid()`.
 - [ ] 4.2.4 **P1 Feature** — Test helpers for refunds, webhooks and late payments.
 - [ ] 4.2.5 **P1 Feature** — English and Nepali translations for pages and messages.
-- [ ] 4.2.6 **P2 Feature** — `epay:make-driver` generator.
-- [ ] 4.2.7 **P2 Feature** — JSON checkout response for single-page and mobile front ends.
+- [x] 4.2.6 **P2 Feature** — `epay:make-driver` generator.
+- [x] 4.2.7 **P2 Feature** — JSON checkout response for single-page and mobile front ends.
 - [ ] 4.2.8 **P2 Feature** — Runtime credentials for multi-merchant applications, without sharing cached driver instances.
 
 #### 4.3 Commands
@@ -413,26 +413,26 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 #### 6.1 Documentation
 
 - [ ] 6.1.1 **P0 Improve** — Correct the README where it overstates current behaviour: automatic rechecks, refund events, and the security model.
-- [ ] 6.1.2 **P0 Feature** — Production checklist: queue worker, scheduler, HTTPS, webhook URLs, keys and live mode.
-- [ ] 6.1.3 **P0 Feature** — Public support table: provider, certification status, refunds, webhooks, last checked.
-- [ ] 6.1.4 **P1 Feature** — Guides for retries, refunds, QR, webhooks and custom drivers.
-- [ ] 6.1.5 **P1 Feature** — Troubleshooting guide by symptom.
+- [x] 6.1.2 **P0 Feature** — Production checklist: queue worker, scheduler, HTTPS, webhook URLs, keys and live mode.
+- [x] 6.1.3 **P0 Feature** — Public support table: provider, certification status, refunds, webhooks, last checked.
+- [x] 6.1.4 **P1 Feature** — Guides for retries, refunds, QR, webhooks and custom drivers.
+- [x] 6.1.5 **P1 Feature** — Troubleshooting guide by symptom.
 - [ ] 6.1.6 **P1 Feature** — Small example application with an order, retry and refund.
-- [ ] 6.1.7 **P2 Feature** — Quick start in Nepali.
+- [x] 6.1.7 **P2 Feature** — Quick start in Nepali.
 
 #### 6.2 Project files
 
-- [ ] 6.2.1 **P0 Feature** — `SECURITY.md` with a private reporting address and supported versions.
-- [ ] 6.2.2 **P1 Feature** — `CONTRIBUTING.md`, issue templates and a new-provider template.
-- [ ] 6.2.3 **P1 Improve** — `.gitattributes`, so tests and internal documents are left out of the Composer download.
+- [x] 6.2.1 **P0 Feature** — `SECURITY.md` with a private reporting address and supported versions.
+- [x] 6.2.2 **P1 Feature** — `CONTRIBUTING.md`, issue templates and a new-provider template.
+- [x] 6.2.3 **P1 Improve** — `.gitattributes`, so tests and internal documents are left out of the Composer download.
 
 #### 6.3 Release
 
-- [ ] 6.3.1 **P0** — Confirm the package name is available on Packagist.
+- [x] 6.3.1 **P0** — Confirm the package name is available on Packagist.
 - [ ] 6.3.2 **P0** — Publish a beta and complete real payments in at least one application.
 - [ ] 6.3.3 **P0** — Security review of callbacks, webhooks, refunds and signing by someone who did not write them.
 - [ ] 6.3.4 **P0** — Pass every gate in section 7, then tag 1.0.0.
-- [ ] 6.3.5 **P1** — Versioning policy: semantic versions, and how provider-forced changes are handled.
+- [x] 6.3.5 **P1** — Versioning policy: semantic versions, and how provider-forced changes are handled.
 
 ---
 

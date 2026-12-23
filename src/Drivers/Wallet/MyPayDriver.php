@@ -41,7 +41,7 @@ use Illuminate\Http\Client\PendingRequest;
  *         5 Incomplete → PENDING · anything else → AMBIGUOUS. HTTP 400 "Order Not Found" → NOT_FOUND.
  *
  * Amount caveat: the status response carries NO amount, so the paid amount cannot be asserted against the
- * provider. When $expectedAmount is given and the status is COMPLETED, verify() returns the expected amount as
+ * provider. When $expectedAmount is given and the status is COMPLETED, verify() returns a null
  * `amount` and sets meta['amount_unverified'] = true. Callers that need a hard amount guarantee must compare the
  * amount they sent at initiate (recorded on the transaction) with what the order expects.
  *

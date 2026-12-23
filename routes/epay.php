@@ -4,20 +4,25 @@ use Anil\EPay\Http\Controllers\CallbackController;
 use Anil\EPay\Http\Controllers\FakeCheckoutController;
 use Anil\EPay\Http\Controllers\QrStatusController;
 use Anil\EPay\Http\Controllers\WebhookController;
-use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
+
+// Providers POST back without a token. Laravel 13 renamed the middleware, so exclude whichever exists.
+$csrf = array_values(array_filter([
+    'Illuminate\Foundation\Http\Middleware\PreventRequestForgery',
+    'Illuminate\Foundation\Http\Middleware\VerifyCsrfToken',
+], 'class_exists'));
 
 $prefix = trim(config('epay.routes.prefix', 'epay'), '/');
 $throttle = 'throttle:'.config('epay.routes.rate_limit', '60,1');
 Route::prefix($prefix)
     ->middleware(array_merge(config('epay.routes.middleware', ['web']), [$throttle]))
     ->name('epay.')
-    ->group(function () {
+    ->group(function () use ($csrf) {
         Route::match(['GET', 'POST'], 'callback/{driver}', [CallbackController::class, 'success'])
-            ->withoutMiddleware([PreventRequestForgery::class])
+            ->withoutMiddleware($csrf)
             ->name('callback');
         Route::match(['GET', 'POST'], 'cancel/{driver}', [CallbackController::class, 'cancel'])
-            ->withoutMiddleware([PreventRequestForgery::class])
+            ->withoutMiddleware($csrf)
             ->name('cancel');
         Route::get('fake/{reference}', [FakeCheckoutController::class, 'show'])->name('fake.show');
         Route::post('fake/{reference}', [FakeCheckoutController::class, 'settle'])->name('fake.settle');

@@ -16,7 +16,7 @@ class ConfigurationException extends EPayException
 
     public static function testingDriverInLive(string $name): self
     {
-        return new self("Testing driver [{$name}] cannot be used in live mode.");
+        return new self("Testing driver [{$name}] cannot be used in production or live mode unless allow_live=true.");
     }
 
     public static function unverifiedDriverInLive(string $name): self

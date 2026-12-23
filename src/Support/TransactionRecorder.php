@@ -20,7 +20,9 @@ use Anil\EPay\Jobs\RecheckPendingPayment;
 use Anil\EPay\Models\Transaction;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 /**
@@ -64,11 +66,7 @@ class TransactionRecorder
                 'payable_id' => $payable?->getKey(),
             ]);
 
-            if ($this->config->get('queue.default') !== 'sync') {
-                RecheckPendingPayment::dispatch($tx->reference)
-                    ->onQueue($this->config->get('epay.recheck.queue', 'default'))
-                    ->delay(now()->addMinute());
-            }
+            $this->queueRecheck($tx, now()->addMinutes($this->backoff($driverName)[0] ?? 1));
         }
 
         event(new PaymentInitiated($result, $tx));
@@ -96,6 +94,7 @@ class TransactionRecorder
      */
     public function recordResult(PaymentResult $result, ?string $driverName = null, string $source = 'manual'): ?Transaction
     {
+        $result = $this->normalize($result);
         $tx = null;
         $changed = true;
         $duplicate = false;
@@ -105,16 +104,6 @@ class TransactionRecorder
                 $tx = Transaction::reference($result->reference)->lockForUpdate()->first();
                 if (! $tx) {
                     return [null, false, false];
-                }
-
-                if ($result->status === PaymentStatus::Completed
-                    && ($result->meta['amount_unverified'] ?? false) === true) {
-                    $result = $result->with([
-                        'status' => PaymentStatus::Ambiguous,
-                        'verified' => false,
-                        'amount' => null,
-                        'message' => 'Provider confirmed success but did not confirm the paid amount.',
-                    ]);
                 }
 
                 if ($driverName && $tx->driver !== $driverName) {
@@ -141,9 +130,12 @@ class TransactionRecorder
                         ->exists();
                 $moved = $tx->transitionTo($result->status);
                 $changed = $moved && $previous !== $result->status;
+                // Only scheduled checks use up attempts; otherwise page refreshes could exhaust them.
+                if ($source === 'recheck') {
+                    $tx->attempts++;
+                }
                 if (! $moved) {
                     $tx->verify_payload = Redactor::redact($result->raw);
-                    $tx->attempts++;
                     $tx->save();
 
                     return [$tx, false, $duplicate];
@@ -163,7 +155,9 @@ class TransactionRecorder
                 }
                 $tx->fee = $result->fee ? $result->fee->paisa : $tx->fee;
                 $tx->verify_payload = Redactor::redact($result->raw);
-                $tx->attempts++;
+                if ($result->status === PaymentStatus::Completed && ! $result->amount) {
+                    $tx->meta = array_merge($tx->meta ?? [], ['amount_unverified' => true]);
+                }
                 if ($result->verified) {
                     $tx->verified_at = now();
                 }
@@ -205,6 +199,10 @@ class TransactionRecorder
             }
         }
 
+        if ($tx && $tx->status->needsRecheck() && $tx->next_recheck_at) {
+            $this->queueRecheck($tx);
+        }
+
         return $tx;
     }
 
@@ -214,30 +212,58 @@ class TransactionRecorder
             PaymentStatus::Completed => event(new PaymentSucceeded($result, $tx)),
             PaymentStatus::Failed, PaymentStatus::Expired => event(new PaymentFailed($result, $tx)),
             PaymentStatus::Cancelled => event(new PaymentCancelled($result, $tx)),
-            PaymentStatus::Pending, PaymentStatus::Ambiguous, PaymentStatus::Initiated => $this->schedule($result, $tx),
+            PaymentStatus::Pending, PaymentStatus::Ambiguous, PaymentStatus::Initiated, PaymentStatus::NotFound => event(new PaymentPending($result, $tx)),
             default => null,
         };
     }
 
-    protected function schedule(PaymentResult $result, ?Transaction $tx): void
+    /**
+     * A payment only counts as completed when the provider verified it and either reported the amount
+     * or is known to report none (meta['amount_unverified']). Anything else stays open for a recheck.
+     */
+    public function normalize(PaymentResult $result): PaymentResult
     {
-        event(new PaymentPending($result, $tx));
-        if ($tx) {
-            RecheckPendingPayment::dispatch($tx->reference)
-                ->onQueue($this->config->get('epay.recheck.queue', 'default'))
-                ->delay($tx->next_recheck_at ?? now()->addMinute());
+        if ($result->status !== PaymentStatus::Completed) {
+            return $result;
         }
+        $amountKnown = $result->amount || ($result->meta['amount_unverified'] ?? false) === true;
+        if ($result->verified && $amountKnown) {
+            return $result;
+        }
+
+        return $result->with([
+            'status' => PaymentStatus::Ambiguous,
+            'verified' => false,
+            'message' => $result->verified
+                ? 'Provider confirmed success but did not report the paid amount.'
+                : 'Success was reported but not verified with the provider.',
+        ]);
     }
 
+    /** Queue the next check. A sync queue would run it immediately and loop, so epay:recheck covers that case. */
+    public function queueRecheck(Transaction $tx, ?CarbonInterface $at = null): void
+    {
+        if (! $tx->status->needsRecheck() || Queue::connection() instanceof SyncQueue) {
+            return;
+        }
+        RecheckPendingPayment::dispatch($tx->reference)
+            ->onQueue($this->config->get('epay.recheck.queue', 'default'))
+            ->delay($at ?? $tx->next_recheck_at ?? now()->addMinute());
+    }
+
+    /** @return array<int, int> minutes before each check */
+    public function backoff(?string $driver = null): array
+    {
+        $default = $this->config->get('epay.recheck.backoff_minutes', [1, 5, 15, 60, 360, 1440]);
+
+        return array_values($driver ? $this->config->get("epay.recheck.drivers.$driver", $default) : $default);
+    }
+
+    /** @param int $attempts checks already made; null when they are used up */
     protected function nextRecheck(int $attempts, ?string $driver = null): ?CarbonInterface
     {
-        $backoff = $driver
-            ? $this->config->get("epay.recheck.drivers.$driver", $this->config->get('epay.recheck.backoff_minutes', [1, 5, 15, 60, 360, 1440]))
-            : $this->config->get('epay.recheck.backoff_minutes', [1, 5, 15, 60, 360, 1440]);
-        if ($attempts > count($backoff)) {
-            return null; // exhausted; job will mark expired
-        }
+        $minutes = $this->backoff($driver)[$attempts] ?? null;
 
-        return now()->addMinutes($backoff[max(0, $attempts - 1)]);
+        return $minutes === null ? null : now()->addMinutes($minutes);
     }
 }

@@ -175,7 +175,8 @@ abstract class AbstractDriver implements PaymentGateway
 
     // ---------------------------------------------------------------- http
 
-    protected function http(): PendingRequest
+    /** Pass $retry = false for calls that move money: a dropped connection may still have reached the provider. */
+    protected function http(bool $retry = true): PendingRequest
     {
         $http = $this->global['http'] ?? [];
         $req = Http::acceptJson()
@@ -183,7 +184,7 @@ abstract class AbstractDriver implements PaymentGateway
             ->connectTimeout((int) ($http['connect_timeout'] ?? 5))
             ->withOptions(['verify' => true]);
 
-        $retries = (int) ($http['retries'] ?? 2);
+        $retries = $retry ? (int) ($http['retries'] ?? 2) : 0;
         if ($retries > 0) {
             // Retry only on connection errors, never on HTTP error responses.
             $req = $req->retry(
@@ -204,11 +205,11 @@ abstract class AbstractDriver implements PaymentGateway
     {
         $data = $response->json();
         if (! is_array($data)) {
-            $this->log('error', "Non-JSON response during {$context}", ['status' => $response->status(), 'body' => substr($response->body(), 0, 500)]);
+            $this->log('error', "Non-JSON response during {$context}", $this->describeBody($response));
             throw new GatewayException(
                 sprintf('%s: non-JSON response (HTTP %d) during %s.', $this->driverLabel(), $response->status(), $context),
                 null,
-                ['body' => $response->body()],
+                $this->describeBody($response),
                 $response->status(),
             );
         }
@@ -217,6 +218,16 @@ abstract class AbstractDriver implements PaymentGateway
         }
 
         return $data;
+    }
+
+    /** An unparsed body cannot be redacted, so only its shape is logged or attached to exceptions. */
+    protected function describeBody(Response $response): array
+    {
+        return [
+            'status' => $response->status(),
+            'content_type' => $response->header('Content-Type'),
+            'body_bytes' => strlen($response->body()),
+        ];
     }
 
     protected function fail(string $message, ?string $code = null, array $raw = [], ?int $http = null): never

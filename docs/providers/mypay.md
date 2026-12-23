@@ -70,9 +70,9 @@ non-JSON body throws `GatewayException`.
 
 - **The status response carries no amount.** The paid amount therefore cannot be asserted against the provider. When
   `verify()` is called with an expected amount (the manager passes the stored transaction amount) and the status is
-  COMPLETED, the result's `amount` is that expected amount and `meta['amount_unverified']` is `true`; without an
-  expected amount `amount` is `null`. `AmountMismatchException` is never thrown by this driver. The amount sent at
-  initiate is the amount MyPay charged, so compare the transaction's stored amount with what your order expects.
+  COMPLETED, `amount` is `null` and `meta['amount_unverified']` is `true`. The payment still completes, and the flag is
+  saved in the transaction's `meta`. `AmountMismatchException` is never thrown by this driver. The amount sent at
+  initiate is the amount MyPay should have charged. Check MyPay's settlement report before shipping high-value orders.
 - There is no request signature at all; the API key header plus the merchant username/password are the only
   authentication. Keep `MYPAY_SECRET_KEY` and `MYPAY_PASSWORD` out of logs (both are redacted by the package).
 - No cancel URL is sent: MyPay returns to `ReturnUrl` in every case.

@@ -5,14 +5,18 @@ namespace Anil\EPay\Http\Controllers;
 use Anil\EPay\Enums\PaymentStatus;
 use Anil\EPay\EPayManager;
 use Anil\EPay\Exceptions\AmountMismatchException;
+use Anil\EPay\Exceptions\ConfigurationException;
 use Anil\EPay\Exceptions\EPayException;
+use Anil\EPay\Exceptions\GatewayException;
 use Anil\EPay\Exceptions\InvalidSignatureException;
 use Anil\EPay\Models\Transaction;
 use Anil\EPay\Support\TransactionRecorder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Generic return handler: parse callback → verify server-side → persist → event → redirect.
@@ -37,47 +41,36 @@ class CallbackController extends Controller
     protected function handle(Request $request, string $driverName, bool $cancelled): RedirectResponse
     {
         $payload = array_merge($request->query(), $request->post());
-        $gateway = $this->manager->driver($driverName);
+        try {
+            $gateway = $this->manager->driver($driverName);
+        } catch (ConfigurationException $e) {
+            report($e);
+            throw new NotFoundHttpException(previous: $e);
+        }
         $reference = $gateway->referenceFromCallback($payload) ?? $request->query('reference') ?? $request->query('ref');
+        $tx = null;
 
-        if ($cancelled) {
+        try {
+            $provisional = $cancelled ? null : $gateway->handleCallback($payload);
+            $reference = $provisional?->reference ?: $reference;
             $tx = $reference ? $this->recorder->recordCallback($reference, $payload) : null;
-            if (! $tx) {
-                Log::warning('[epay] cancel callback for unknown reference', ['driver' => $driverName, 'reference' => $reference]);
+
+            if (! $reference || (! $tx && ($cancelled || $this->recorder->enabled()))) {
+                Log::warning('[epay] callback for unknown reference', ['driver' => $driverName, 'reference' => $reference]);
 
                 return $this->redirect(false, $reference, 'unknown', null);
             }
 
-            try {
-                $result = $gateway->verify($reference, $tx->money(), [
-                    'provider_reference' => $tx->provider_reference,
-                    'callback' => $payload,
-                ]);
-                $tx = $this->recorder->recordResult($result, $driverName, 'callback');
-
-                return $this->redirect($result->isSuccessful(), $reference, $result->status->value, $tx);
-            } catch (InvalidSignatureException|AmountMismatchException|EPayException $e) {
-                report($e);
-
-                return $this->redirect(false, $reference, 'pending', $tx);
-            }
-        }
-
-        $tx = null;
-        try {
-            $provisional = $gateway->handleCallback($payload);
-            $reference = $provisional->reference ?: $reference;
-            $tx = $this->recorder->recordCallback($reference, $payload);
-
-            if ($provisional->status === PaymentStatus::Cancelled) {
-                $result = $provisional->withVerified();
+            if ($provisional?->status === PaymentStatus::Cancelled && $provisional->verified) {
+                $result = $provisional;
             } else {
-                $expected = $tx?->money();
-                $result = $gateway->verify($reference, $expected, [
-                    'provider_reference' => $provisional->providerReference ?? $tx?->provider_reference,
+                // The stored provider reference wins: a callback could name someone else's paid transaction.
+                $result = $gateway->verify($reference, $tx?->money(), [
+                    'provider_reference' => $tx->provider_reference ?? $provisional?->providerReference,
                     'callback' => $payload,
                 ]);
             }
+            $result = $this->recorder->normalize($result);
             $tx = $this->recorder->recordResult($result, $driverName, 'callback');
 
             return $this->redirect($result->isSuccessful(), $reference, $result->status->value, $tx);
@@ -85,6 +78,15 @@ class CallbackController extends Controller
             Log::warning('[epay] callback rejected: '.$e->getMessage(), ['driver' => $driverName, 'reference' => $reference]);
 
             return $this->redirect(false, $reference, 'rejected', $tx);
+        } catch (GatewayException|ConnectionException $e) {
+            // The provider could not answer, so the outcome is unknown: keep the payment open and check again later.
+            report($e);
+            $tx ??= $reference && $this->recorder->enabled() ? Transaction::reference($reference)->first() : null;
+            if ($tx && $tx->driver === $driverName) {
+                $this->recorder->queueRecheck($tx);
+            }
+
+            return $this->redirect(false, $reference, 'pending', $tx);
         } catch (EPayException $e) {
             report($e);
 
