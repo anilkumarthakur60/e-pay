@@ -1,4 +1,5 @@
 {
+  "packageManager": "pnpm@12.30.1",
   "name": "e-pay-docs",
   "private": true,
   "type": "module",

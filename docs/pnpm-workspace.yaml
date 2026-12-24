@@ -1,0 +1,4 @@
+overrides:
+  'vite': '^6.4.6'
+allowBuilds:
+  'esbuild': true

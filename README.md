@@ -184,7 +184,7 @@ See `docs/providers/` for credentials, sandbox access, and quirks per provider, 
 
 ## Operations and support
 
-The [docs](docs) folder is also a searchable site: `cd docs && npm ci && npm run dev`.
+The [docs](docs) folder is also a searchable site: `cd docs && pnpm install --frozen-lockfile && pnpm run dev`.
 
 - [Production checklist](docs/production.md)
 - [Provider support status](docs/provider-support.md)
