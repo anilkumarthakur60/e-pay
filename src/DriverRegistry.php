@@ -18,7 +18,6 @@ final class DriverRegistry
             'esewa' => Drivers\Wallet\EsewaDriver::class,
             'khalti' => Drivers\Wallet\KhaltiDriver::class,
             'imepay' => Drivers\Wallet\ImePayDriver::class,
-            'prabhupay' => Drivers\Wallet\PrabhuPayDriver::class,
             'cellpay' => Drivers\Wallet\CellPayDriver::class,
             'namastepay' => Drivers\Wallet\NamastePayDriver::class,
             'cgpay' => Drivers\Wallet\CgPayDriver::class,
@@ -26,7 +25,6 @@ final class DriverRegistry
             'mypay' => Drivers\Wallet\MyPayDriver::class,
             'moco' => Drivers\Wallet\MocoDriver::class,
             'hamropay' => Drivers\Wallet\HamroPayDriver::class,
-            'paywell' => Drivers\Wallet\PayWellDriver::class,
             'ipay' => Drivers\Wallet\IPayDriver::class,
             // bank
             'connectips' => Drivers\Bank\ConnectIpsDriver::class,
@@ -34,6 +32,8 @@ final class DriverRegistry
             'nepalpayqr' => Drivers\Bank\NepalPayQrDriver::class,
             // card
             'cybersource' => Drivers\Card\CybersourceDriver::class,
+            'hbl' => Drivers\Card\HimalayanBankDriver::class,
+            'nabil' => Drivers\Card\NabilBankDriver::class,
             'sct' => Drivers\Card\SctDriver::class,
             'nps' => Drivers\Card\NpsDriver::class,
             // testing

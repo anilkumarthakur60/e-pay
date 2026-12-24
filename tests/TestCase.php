@@ -84,7 +84,7 @@ abstract class TestCase extends Orchestra
         $secrets = [];
         foreach (config('epay.drivers', []) as $name => $settings) {
             foreach (is_array($settings) ? $settings : [] as $key => $value) {
-                if (is_string($value) && strlen($value) >= 8 && preg_match('/secret|password|access_key|rest_key/', $key)) {
+                if (is_string($value) && strlen($value) >= 8 && preg_match('/secret|password|access_key|rest_key|api_key|signing_key|decryption_key/', $key)) {
                     $secrets["{$name}.{$key}"] = $value;
                 }
             }

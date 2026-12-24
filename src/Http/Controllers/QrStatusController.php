@@ -25,6 +25,8 @@ class QrStatusController extends Controller
 
         return view('epay::qr', [
             'reference' => $reference,
+            'currency' => $tx->currency,
+            'socketUrl' => $tx->meta['qr_socket'] ?? null,
             'amount' => $tx->money()->toDecimalString(),
             'qrSvg' => is_string($code) && $code !== '' ? QrImage::svg($code) : null,
             'successUrl' => $success,

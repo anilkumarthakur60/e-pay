@@ -4,11 +4,12 @@ namespace Anil\EPay\Console;
 
 use Anil\EPay\DTO\Money;
 use Anil\EPay\EPayManager;
+use Anil\EPay\Models\Transaction;
 use Illuminate\Console\Command;
 
 class RefundCommand extends Command
 {
-    protected $signature = 'epay:refund {reference : Payment reference} {--amount= : Partial refund amount in rupees} {--reason= : Refund reason} {--void : Cancel the whole payment before the provider settles it}';
+    protected $signature = 'epay:refund {reference : Payment reference} {--amount= : Partial refund amount, such as 100.50, in the currency of the payment} {--reason= : Refund reason} {--void : Cancel the whole payment before the provider settles it}';
 
     protected $description = 'Refund a completed payment';
 
@@ -16,7 +17,7 @@ class RefundCommand extends Command
     {
         $reference = $this->input->getArgument('reference');
         $amount = $this->input->getOption('amount');
-        $amount = $amount === null ? null : Money::rupees($amount);
+        $amount = $amount === null ? null : Money::rupees($amount, Transaction::reference($reference)->value('currency') ?? 'NPR');
         $reason = $this->input->getOption('reason') ?: null;
 
         if ($this->option('void')) {
@@ -34,7 +35,7 @@ class RefundCommand extends Command
             return $result->success ? self::SUCCESS : self::FAILURE;
         }
 
-        $description = $amount ? $amount->toDecimalString().' rupees' : 'the full remaining amount';
+        $description = $amount ? $amount->currency.' '.$amount->toDecimalString() : 'the full remaining amount';
         if (! $this->confirm("Refund {$description} for [{$reference}]?", true)) {
             return self::SUCCESS;
         }

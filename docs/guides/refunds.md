@@ -4,7 +4,7 @@
 $result = EPay::refund('ORDER-1', Money::rupees(50), 'Customer cancelled');
 ```
 
-Pass `null` amount for a full remaining refund. If a refund's outcome is unclear (a dropped connection, a server error or an unreadable answer), it is stored as `unknown` and further refunds for that payment are blocked, because the money may already have moved. Check the provider's dashboard, then record what happened:
+The currency must be the one the customer paid in. Pass `null` amount for a full remaining refund. If a refund's outcome is unclear (a dropped connection, a server error or an unreadable answer), it is stored as `unknown` and further refunds for that payment are blocked, because the money may already have moved. Check the provider's dashboard, then record what happened:
 
 ```php
 EPay::resolveRefund($refund->id, succeeded: true, providerReference: 'RFND-1');
@@ -12,7 +12,7 @@ EPay::resolveRefund($refund->id, succeeded: true, providerReference: 'RFND-1');
 
 ## Voids
 
-A void cancels a whole payment before the provider settles it, so the customer is not charged. Only Cybersource cards support it, usually on the same day.
+A void cancels a whole payment before the provider settles it, so the customer is not charged. Cybersource cards and [Himalayan Bank](../providers/himalayan-bank.md) support it, usually on the same day.
 
 ```php
 if (! EPay::void('ORDER-1', 'Wrong item')->success) {

@@ -81,7 +81,7 @@ class EPayManager
     /** Platform settings that say nothing about whose account is paid. */
     private const SHARED_WITH_MERCHANTS = [
         'driver', 'mode', 'label', 'channel', 'logo', 'verified', 'allow_live', 'acquirer', 'currencies', 'min_amount_paisa',
-        'max_amount_paisa', 'endpoint_override', 'locale', 'rest_auth', 'response_method', 'qr_image', 'website_url', 'qr_page_url',
+        'max_amount_paisa', 'endpoint_override', 'locale', 'rest_auth', 'request_3ds', 'response_method', 'qr_image', 'website_url', 'qr_page_url',
     ];
 
     public function __construct(
@@ -344,14 +344,15 @@ class EPayManager
         if (! in_array($amount->currency, $config['currencies'] ?? ['NPR'], true)) {
             throw new InvalidArgumentException("Currency [{$amount->currency}] is not supported by [{$name}].");
         }
+        $symbol = $amount->currency === 'NPR' ? 'Rs' : $amount->currency;
         [$min, $max] = $gateway instanceof AbstractDriver ? $gateway->amountLimits() : [null, null];
         $min = $config['min_amount_paisa'] ?? $min;
         $max = $config['max_amount_paisa'] ?? $max;
         if ($min !== null && $amount->paisa < (int) $min) {
-            throw new InvalidArgumentException("The smallest [{$name}] payment is Rs ".Money::paisa((int) $min)->toDecimalString().'.');
+            throw new InvalidArgumentException("The smallest [{$name}] payment is {$symbol} ".Money::paisa((int) $min)->toDecimalString().'.');
         }
         if ($max !== null && $amount->paisa > (int) $max) {
-            throw new InvalidArgumentException("The largest [{$name}] payment is Rs ".Money::paisa((int) $max)->toDecimalString().'.');
+            throw new InvalidArgumentException("The largest [{$name}] payment is {$symbol} ".Money::paisa((int) $max)->toDecimalString().'.');
         }
     }
 
@@ -467,6 +468,9 @@ class EPayManager
         $reserved = (int) Refund::where('transaction_id', $tx->id)->where('status', RefundStatus::Pending)->sum('amount');
         $remaining = $tx->amount - $tx->refunded_amount - $reserved;
         $refundAmount = $amount ?? Money::paisa($remaining, $tx->currency);
+        if ($refundAmount->currency !== $tx->currency) {
+            throw new EPayException("Payment [{$tx->reference}] was made in {$tx->currency}, so it cannot be refunded in {$refundAmount->currency}.");
+        }
         if ($refundAmount->paisa <= 0 || $refundAmount->paisa > $remaining) {
             throw new EPayException("Refund amount exceeds the remaining refundable balance for [{$tx->reference}].");
         }
@@ -498,7 +502,8 @@ class EPayManager
         if ($tx) {
             $tx->provider_reference = $qr->providerReference;
             $tx->expires_at = $qr->expiresAt;
-            $tx->meta = array_merge($tx->meta ?? [], ['qr' => $qr->qrString]);
+            $socket = str_starts_with((string) $qr->webSocketUrl, 'wss://') ? ['qr_socket' => $qr->webSocketUrl] : [];
+            $tx->meta = array_merge($tx->meta ?? [], ['qr' => $qr->qrString], $socket);
             $tx->save();
         }
 

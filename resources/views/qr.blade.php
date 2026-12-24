@@ -4,7 +4,7 @@
 <body>
 <main>
     <h1>{{ __('epay::messages.payment') }}</h1>
-    <p>{{ __('epay::messages.amount') }}: NPR {{ $amount }}</p>
+    <p>{{ __('epay::messages.amount') }}: {{ $currency }} {{ $amount }}</p>
     @if($qrSvg)
         <div role="img" aria-label="{{ __('epay::messages.qr_code') }}">{!! $qrSvg !!}</div>
     @endif
@@ -44,6 +44,12 @@ if (window.Echo) {
 } else {
     setInterval(poll, 3000);
 }
+@if($socketUrl)
+// The message is only a hint: the server asks the provider before anything changes.
+try {
+    new WebSocket(@json($socketUrl)).addEventListener('message', () => poll().catch(() => {}));
+} catch (e) {}
+@endif
 </script>
 </body>
 </html>

@@ -31,12 +31,13 @@ function gateConfigure(string $name, array $extra = []): void
     foreach ($config as $key => $value) {
         $values[$key] = $value ?? (str_ends_with($key, '_url') ? null : "gate-{$key}");
     }
+    $pem = fn (string $file) => (string) file_get_contents(__DIR__.'/../Fixtures/certs/'.$file);
     test()->configureDriver($name, $extra + [
         'mode' => 'sandbox',
         'pfx_path' => __DIR__.'/../Fixtures/certs/test.pfx',
         'pfx_password' => 'test1234',
         'nchl_public_cert' => __DIR__.'/../Fixtures/certs/test.pub.pem',
-    ] + $values);
+    ] + ($name === 'hbl' ? array_fill_keys(['merchant_signing_key', 'merchant_decryption_key'], $pem('test.key.pem')) + array_fill_keys(['paco_encryption_key', 'paco_signing_key'], $pem('test.pub.pem')) : []) + $values);
 }
 
 function gatePayment(string $driver, PaymentStatus $status): Transaction
@@ -56,9 +57,9 @@ function gateForgery(string $status): array
         'debitStatus' => '000', 'creditStatus' => '000', 'amount' => '100', 'total_amount' => '100', 'P_AMT' => '100', 'R_AMT' => '100', 'TranAmount' => '100', 'auth_amount' => '100.00',
         'BC' => 'FORGED', 'UID' => 'FORGED', 'INI' => 'FORGED', 'DV' => str_repeat('A', 128), 'PID' => 'NBQM',
         'signature' => 'Zm9yZ2Vk', 'signed_field_names' => 'transaction_uuid,status,total_amount,signed_field_names', 'checksum' => 'forged', 'token' => 'forged',
-        'transaction_id' => 'FORGED', 'pidx' => 'FORGED', 'TokenId' => 'FORGED', 'MerchantTransactionId' => 'FORGED', 'validationTraceId' => 'FORGED',
+        'transaction_id' => 'FORGED', 'pidx' => 'FORGED', 'TokenId' => 'FORGED', 'MerchantTransactionId' => 'FORGED', 'validationTraceId' => 'FORGED', 'transactionId' => 'FORGED',
     ];
-    foreach (['reference', 'transaction_uuid', 'purchase_order_id', 'PRN', 'TXNID', 'txnId', 'OrderId', 'orderId', 'order_id', 'RefId', 'invoiceNo', 'req_reference_number', 'MerchantTxnId', 'merchantTxnId', 'billNumber', 'merchantBillNo', 'referenceId'] as $field) {
+    foreach (['reference', 'transaction_uuid', 'purchase_order_id', 'PRN', 'TXNID', 'txnId', 'OrderId', 'orderId', 'order_id', 'RefId', 'invoiceNo', 'req_reference_number', 'MerchantTxnId', 'merchantTxnId', 'billNumber', 'merchantBillNo', 'referenceId', 'orderNo', 'merchant_transaction_id'] as $field) {
         $flat[$field] = 'GATE-1';
     }
 

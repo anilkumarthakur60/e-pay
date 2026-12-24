@@ -4,7 +4,7 @@ One API for web payments in Nepal. Some providers are confirmed against official
 
 | Channel | Providers |
 |---|---|
-| Wallets | eSewa, Khalti, IME Pay, Prabhu Pay, CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay |
+| Wallets | eSewa, Khalti, IME Pay, CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, iPay |
 | Bank account / QR | connectIPS, Fonepay (redirect + Dynamic QR), NepalPay QR |
 | Cards | Visa / Mastercard / UnionPay through Cybersource Secure Acceptance (confirmed for NIC Asia, Global IME, Laxmi Sunrise; other bank instances provided but unconfirmed), SCT, Nepal Payment Solution |
 

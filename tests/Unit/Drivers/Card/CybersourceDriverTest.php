@@ -60,22 +60,22 @@ afterEach(fn () => Carbon::setTestNow());
 
 it('resolves bank instances from config with their own acquirer', function () {
     $nicasia = cybersource('nicasia', ['access_key' => 'ak-nic', 'profile_id' => 'pid-nic']);
-    $hbl = cybersource('hbl', ['access_key' => 'ak-hbl', 'profile_id' => 'pid-hbl']);
+    $sbl = cybersource('sbl', ['access_key' => 'ak-sbl', 'profile_id' => 'pid-sbl']);
 
     expect($nicasia)->toBeInstanceOf(CybersourceDriver::class)
-        ->and($hbl)->toBeInstanceOf(CybersourceDriver::class)
-        ->and($nicasia)->not->toBe($hbl)
+        ->and($sbl)->toBeInstanceOf(CybersourceDriver::class)
+        ->and($nicasia)->not->toBe($sbl)
         ->and($nicasia->name())->toBe(Provider::Cybersource)
         ->and($nicasia->acquirer())->toBe('NIC Asia Bank')
-        ->and($hbl->acquirer())->toBe('Himalayan Bank')
+        ->and($sbl->acquirer())->toBe('Siddhartha Bank')
         ->and($nicasia->initiate(csRequest())->fields['profile_id'])->toBe('pid-nic')
-        ->and($hbl->initiate(csRequest())->fields['profile_id'])->toBe('pid-hbl')
-        ->and($hbl->initiate(csRequest())->meta['acquirer'])->toBe('Himalayan Bank');
+        ->and($sbl->initiate(csRequest())->fields['profile_id'])->toBe('pid-sbl')
+        ->and($sbl->initiate(csRequest())->meta['acquirer'])->toBe('Siddhartha Bank');
 });
 
 it('throws ConfigurationException when credentials are missing', function () {
-    test()->configureDriver('nabil', ['access_key' => 'ak', 'profile_id' => null, 'secret_key' => null]);
-    app(EPayManager::class)->driver('nabil');
+    test()->configureDriver('ebl', ['access_key' => 'ak', 'profile_id' => null, 'secret_key' => null]);
+    app(EPayManager::class)->driver('ebl');
 })->throws(ConfigurationException::class, 'profile_id, secret_key');
 
 it('lists required config', function () {

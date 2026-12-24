@@ -32,7 +32,7 @@ class PruneCommand extends Command
             ->chunkById(200, function ($transactions) use (&$count) {
                 foreach ($transactions as $tx) {
                     // The application's own meta (order ids and so on) stays, without contact details.
-                    $meta = $tx->meta === null ? null : Redactor::redact(Arr::except($tx->meta, ['qr']));
+                    $meta = $tx->meta === null ? null : Redactor::redact(Arr::except($tx->meta, ['qr', 'qr_socket']));
                     $tx->fill(['customer' => null, 'request_payload' => null, 'callback_payload' => null, 'verify_payload' => null]);
                     if ($meta !== $tx->meta) {
                         $tx->meta = $meta;

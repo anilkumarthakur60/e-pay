@@ -8,7 +8,6 @@ enum Provider: string
     case Esewa = 'esewa';
     case Khalti = 'khalti';
     case ImePay = 'imepay';
-    case PrabhuPay = 'prabhupay';
     case CellPay = 'cellpay';
     case NamastePay = 'namastepay';
     case CgPay = 'cgpay';
@@ -16,7 +15,6 @@ enum Provider: string
     case MyPay = 'mypay';
     case Moco = 'moco';
     case HamroPay = 'hamropay';
-    case PayWell = 'paywell';
     case IPay = 'ipay';
 
     // Bank / QR
@@ -26,6 +24,8 @@ enum Provider: string
 
     // Cards
     case Cybersource = 'cybersource';
+    case HimalayanBank = 'hbl';
+    case NabilBank = 'nabil';
     case Sct = 'sct';
     case Nps = 'nps';
 
@@ -36,10 +36,10 @@ enum Provider: string
     public function channel(): Channel
     {
         return match ($this) {
-            self::Esewa, self::Khalti, self::ImePay, self::PrabhuPay, self::CellPay, self::NamastePay,
-            self::CgPay, self::QPay, self::MyPay, self::Moco, self::HamroPay, self::PayWell, self::IPay => Channel::Wallet,
+            self::Esewa, self::Khalti, self::ImePay, self::CellPay, self::NamastePay,
+            self::CgPay, self::QPay, self::MyPay, self::Moco, self::HamroPay, self::IPay => Channel::Wallet,
             self::ConnectIps, self::Fonepay, self::NepalPayQr => Channel::Bank,
-            self::Cybersource, self::Sct, self::Nps => Channel::Card,
+            self::Cybersource, self::HimalayanBank, self::NabilBank, self::Sct, self::Nps => Channel::Card,
             self::Fake, self::Log => Channel::Testing,
         };
     }
@@ -68,7 +68,6 @@ enum Provider: string
             self::Esewa => 'eSewa',
             self::Khalti => 'Khalti',
             self::ImePay => 'IME Pay',
-            self::PrabhuPay => 'Prabhu Pay',
             self::CellPay => 'CellPay',
             self::NamastePay => 'Namaste Pay',
             self::CgPay => 'CG Pay',
@@ -76,12 +75,13 @@ enum Provider: string
             self::MyPay => 'MyPay',
             self::Moco => 'MOCO',
             self::HamroPay => 'Hamro Pay',
-            self::PayWell => 'PayWell',
             self::IPay => 'iPay',
             self::ConnectIps => 'connectIPS',
             self::Fonepay => 'Fonepay',
             self::NepalPayQr => 'NepalPay QR',
             self::Cybersource => 'Card (Cybersource)',
+            self::HimalayanBank => 'Himalayan Bank',
+            self::NabilBank => 'Nabil Bank',
             self::Sct => 'SCT Card',
             self::Nps => 'Nepal Payment Solution',
             self::Fake => 'Fake',

@@ -13,5 +13,7 @@ final class QrPayload
         public readonly ?string $providerReference = null,
         public readonly ?CarbonInterface $expiresAt = null,
         public readonly array $raw = [],
+        /** Where the provider announces the payment. The QR page listens there and then asks the provider as usual. */
+        public readonly ?string $webSocketUrl = null,
     ) {}
 }

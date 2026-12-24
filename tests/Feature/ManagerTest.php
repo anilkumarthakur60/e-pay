@@ -54,17 +54,30 @@ it('fails on amount mismatch', function () {
 
 it('refuses live mode for unverified drivers unless explicitly allowed', function () {
     app()['env'] = 'production';
-    test()->configureDriver('hbl', ['mode' => 'live']);
+    test()->configureDriver('sbl', ['mode' => 'live']);
 
-    expect(fn () => app(EPayManager::class)->driver('hbl'))
+    expect(fn () => app(EPayManager::class)->driver('sbl'))
         ->toThrow(ConfigurationException::class, 'Unverified driver');
 
-    test()->configureDriver('hbl', [
+    test()->configureDriver('sbl', [
         'mode' => 'live',
         'allow_live' => true,
         'profile_id' => 'TEST',
         'access_key' => 'TEST',
         'secret_key' => 'TEST',
     ]);
-    expect(app(EPayManager::class)->driver('hbl')->mode()->value)->toBe('live');
+    expect(app(EPayManager::class)->driver('sbl')->mode()->value)->toBe('live');
+});
+
+it('does not offer wallets that lost or never had a licence', function (string $wallet) {
+    expect(app(EPayManager::class)->registered())->not->toHaveKey($wallet)
+        ->and((require __DIR__.'/../../config/epay.php')['drivers'])->not->toHaveKey($wallet);
+})->with(['prabhupay', 'paywell']);
+
+it('still shows stored payments of a removed provider', function () {
+    $payment = Transaction::create(['reference' => 'OLD-1', 'driver' => 'prabhupay', 'provider' => 'prabhupay', 'mode' => 'sandbox', 'status' => PaymentStatus::Completed, 'amount' => 10000, 'currency' => 'NPR']);
+
+    expect($payment->fresh())->status->toBe(PaymentStatus::Completed)->provider->toBe('prabhupay');
+    $this->artisan('epay:report')->assertSuccessful();
+    $this->artisan('epay:status OLD-1')->expectsOutputToContain('OLD-1');
 });

@@ -15,8 +15,6 @@ config instance; the only differences are credentials and the `acquirer` label.
 | `gibl` | Global IME Bank | `GIBL_*` | **Cybersource confirmed** by the bank: "powered by CyberSource", API/SDK + WooCommerce plugin + self-hosted checkout — <https://www.globalimebank.com/products/payment-solutions/global-payment-gateway/> (Apply Now form <https://forms.cloud.microsoft/r/4J8Y8Wr7hr>, `globalconnect@gibl.com.np`). The May-2025 launch press names NCHL as partner; the bank page is authoritative. |
 | `laxmi` | Laxmi Sunrise Bank | `LAXMI_*` | **Cybersource (via NePS)** per the Jan-2024 launch (sharesansar.com, "collaboration between Laxmi Sunrise Bank, NePS, and Cybersource"). Bank page <https://www.laxmisunrise.com/laxmi-sunrise-e-commerce-payment-gateway/>: apply at a branch, NPR 10,000 joining fee, NPR 5,000/year from year 2, `cx@laxmisunrise.com`. |
 | `nimb` | Nepal Investment Mega Bank | `NIMB_*` | **Unverified.** Only third-party integrators claim "NIMB Cybersource Payment Gateway"; the bank publishes nothing. Confirm with NIMB before relying on this instance. |
-| `hbl` | Himalayan Bank | `HBL_*` | ⚠ **Probably not Secure Acceptance.** Public plugin docs describe an "Office ID / API Key / Encryption Key ID" gateway with merchant RSA-4096 signing + PACO public keys (Visa, MC, Amex, UnionPay; NPR + USD; backend/frontend URLs registered by the bank). That is a different protocol — keep the instance only if HBL hands you Secure Acceptance keys. |
-| `nabil` | Nabil Bank | `NABIL_*` | ⚠ **Probably not Secure Acceptance.** Nabil runs its own payment page (Compass Plus TranzAxis; plugins take "Merchant ID + Password"). No Cybersource material found. |
 | `sbl` | Siddhartha Bank | `SBL_*` | ⚠ **Not Cybersource.** "Siddhartha Online Payment Gateway" launched May 2025 with NCHL (Visa/MC). No Cybersource material found. |
 | `ebl` | Everest Bank | `EBL_*` | ⚠ **No e-commerce gateway found.** Everest moved card issuing/acquiring to NCHL's EFT switch (July 2026); nothing about a Cybersource merchant gateway. |
 
@@ -29,6 +27,38 @@ Dec 2025.
 EPay::driver('nicasia')->initiate($request);   // returns a POST PaymentRedirect
 EPay::driver('gibl')->handleCallback($request->all());
 ```
+
+Himalayan Bank and Nabil Bank run their own gateways: see [Himalayan Bank](himalayan-bank.md) and [Nabil Bank](nabil-bank.md).
+
+## Other banks
+
+Checked in December 2026 through public pages and news. "Nothing found" does not mean that the bank has no gateway, so ask your bank.
+
+| Bank | Card checkout for merchants |
+|---|---|
+| Siddhartha, NMB | Gateway with NCHL. NCHL publishes no documentation, so there is no driver |
+| Machhapuchchhre | GetPay, by Citytech with NCHL. No public documentation |
+| Nepal SBI | A 2016 gateway for India–Nepal payments, not a card checkout |
+| Kumari, Prabhu, Sanima, Citizens, Prime, Nepal Bank, Rastriya Banijya, Agricultural Development, Standard Chartered | Nothing found |
+
+In September 2026, NCHL's gateway was reported to have six member institutions and more than 115 merchants.
+
+## Currencies other than NPR
+
+Every driver takes only NPR until you list more. If your bank has enabled USD on your account, add it to the bank's block in `config/epay.php`:
+
+```php
+'nicasia' => [
+    // ...
+    'currencies' => ['NPR', 'USD'],
+],
+```
+
+```php
+EPay::checkout(new PaymentRequest(Money::rupees('25.00', 'USD'), 'ORDER-1'), 'nicasia');
+```
+
+`Money::rupees()` takes the main unit of any currency, so this is 25 dollars. The currency must match when the payment is checked: Rs 25 never settles a USD 25 payment. Refunds must use the currency of the payment. Only currencies with two decimals work, and a driver's `min_amount_paisa` and `max_amount_paisa` apply to every currency in its smallest unit.
 
 ## Credentials
 
@@ -60,7 +90,7 @@ the Merchant POST notification. Add the three REST keys for `verify()` without a
    (<https://businesscenter.cybersource.com>) after certification.
 2. In the Business Center create (or ask the bank to create) a Secure Acceptance **Hosted
    Checkout** profile. Enable the card types the bank acquires (Visa, Mastercard, sometimes
-   UnionPay), currency `NPR`, and — if you do not send every `bill_to_*` field — tick the
+   UnionPay), the currencies you need, and — if you do not send every `bill_to_*` field — tick the
    billing fields on the profile's checkout configuration so the hosted page collects them.
 3. Under the profile's *Customer Response* settings set the return URLs and the *Merchant POST
    URL*. The package sends `override_custom_receipt_page`, `override_custom_cancel_page` and
@@ -95,7 +125,7 @@ Decision Manager REVIEW can be forced by configuring a test rule in the Business
    Fields: `access_key`, `profile_id`, `transaction_uuid` (ASCII ≤ 50), `signed_field_names`,
    `unsigned_field_names`, `signed_date_time` (`yyyy-MM-DDThh:mm:ssZ`, UTC), `locale`,
    `transaction_type=sale`, `reference_number` (≤ 50; ≤ 40 on the Asia/Middle East/Africa
-   gateway), `amount` (digits with `.`), `currency=NPR`, `bill_to_*` from the `Customer`, the
+   gateway), `amount` (digits with `.`), `currency`, `bill_to_*` from the `Customer`, the
    three override URLs, and `signature`. Every field is signed ("All request fields should be
    signed to prevent data tampering" — only `card_number`, `card_cvn`, `signature` are not, and
    the hosted page collects those). `transaction_uuid` defaults to `{reference}-{8 hex}` and is

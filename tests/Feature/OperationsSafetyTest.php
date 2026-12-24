@@ -121,7 +121,7 @@ it('blocks live mode for an unverified driver however it is reached', function (
 })->with([
     'renamed wallet' => fn () => EPay::driver('mywallet'),
     'renamed bank' => fn () => EPay::driver('mybank'),
-    'runtime credentials' => fn () => EPay::withCredentials('hbl', ['mode' => 'live', 'access_key' => 'a', 'profile_id' => 'p', 'secret_key' => 's']),
+    'runtime credentials' => fn () => EPay::withCredentials('sbl', ['mode' => 'live', 'access_key' => 'a', 'profile_id' => 'p', 'secret_key' => 's']),
 ]);
 
 it('refuses testing drivers in production through runtime credentials', function () {
@@ -137,7 +137,7 @@ it('reports verification per bank, not per gateway', function (string $bank, boo
     Artisan::call('epay:drivers');
     $row = collect(explode("\n", Artisan::output()))->first(fn ($line) => str_contains($line, "| {$bank} "));
     expect(str_contains($row, 'unverified'))->toBe(! $verified);
-})->with([['nicasia', true], ['gibl', true], ['laxmi', true], ['hbl', false], ['nabil', false], ['sbl', false], ['ebl', false], ['nimb', false]]);
+})->with([['nicasia', true], ['gibl', true], ['laxmi', true], ['sbl', false], ['ebl', false], ['nimb', false]]);
 
 it('lists a custom driver that has a string name', function () {
     config(['epay.drivers.acme' => ['driver' => 'acme', 'label' => 'Acme Pay', 'verified' => true]]);
@@ -228,6 +228,15 @@ it('redirects from the QR page to a real address when no urls are configured', f
 
     $this->get('/epay/qr/OPS-10')->assertOk()->assertDontSee('assign(null)', false);
 });
+
+it('checks the payment at once when Fonepay announces it on its socket', function (string $url, bool $used) {
+    test()->configureDriver('fonepay', ['merchant_code' => 'M', 'secret_key' => 'K', 'qr_username' => 'U', 'qr_password' => 'P']);
+    Http::fake(['*' => Http::response(['success' => true, 'qrMessage' => '000201010212EMV', 'status' => 'CREATED', 'thirdpartyQrWebSocketUrl' => $url])]);
+    EPay::qr(PaymentRequest::make(Money::rupees(100), 'OPS-SOCKET'), 'fonepay');
+
+    $page = $this->get('/epay/qr/OPS-SOCKET')->assertOk()->assertSee('setInterval(poll', false);
+    $used ? $page->assertSee('new WebSocket("wss:\\/\\/ws.fonepay.test\\/a")', false) : $page->assertDontSee('new WebSocket', false);
+})->with([['wss://ws.fonepay.test/a', true], ['ws://ws.fonepay.test/a', false], ['javascript:alert(1)', false], ['', false]]);
 
 it('answers a QR status poll with the stored status when the provider is down', function () {
     fonepayQrPayment('OPS-11');

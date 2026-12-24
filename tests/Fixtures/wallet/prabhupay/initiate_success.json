@@ -1,8 +1,0 @@
-{
-    "status": "00",
-    "message": "Success",
-    "data": {
-        "redirectionUrl": "https://stage.prabhupay.com/pay/abc123",
-        "transactionId": "PP-TXN-1"
-    }
-}

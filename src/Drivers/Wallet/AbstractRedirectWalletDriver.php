@@ -14,7 +14,7 @@ use Illuminate\Http\Client\PendingRequest;
 
 /**
  * Shared shape for the smaller NRB-licensed wallets (CellPay, Namaste Pay, CG Pay, QPay,
- * MyPay, MOCO, Hamro Pay, PayWell, iPay).
+ * MOCO, iPay).
  *
  *   initiate : POST {merchant_id, reference, amount, ..., signature} → JSON with a redirect URL
  *   return   : GET return_url?reference=&status=[&amount=&signature=]

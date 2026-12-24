@@ -81,11 +81,11 @@ The baseline is Nepal Rastra Bank's [list of licensed operators and service prov
 | CG Pay | Yes | `cgpay` | Unconfirmed | 3.3 |
 | QPay | Yes | `qpay` | Unconfirmed | 3.3 |
 | MOCO | Yes | `moco` | Unconfirmed | 3.3 |
-| Hamro Pay | Yes | `hamropay` | Unconfirmed | 3.3 |
+| Hamro Pay | Yes | `hamropay` | Unconfirmed; one community package | 3.3.2 |
 | iPay | Yes | `ipay` | Unconfirmed | 3.3 |
 | Namaste Pay | Yes | `namastepay` | Unconfirmed | 3.3 |
-| Prabhu Pay | **Not listed** | `prabhupay` | Unconfirmed | 3.3.8 |
-| PayWell | **Not listed** | `paywell` | Unconfirmed | 3.3.9 |
+| Prabhu Pay | **Licence not renewed** (October 2025) | Removed | — | 3.3.8 |
+| PayWell | **Not listed** | Removed | — | 3.3.9 |
 | Moru, Nimbuzz Pay, Dpaisa, YOApp, Yatra Card, DigiPay, iCash, N-Cash, City Pay | Yes | **None** | — | 3.4 |
 
 ### 3.2 Banks, QR and operators
@@ -108,9 +108,12 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 |---|---|---|---|
 | NIC Asia, Global IME, Laxmi Sunrise | `nicasia` `gibl` `laxmi` | Cybersource Secure Acceptance, confirmed | 3.2 |
 | Nepal Investment Mega | `nimb` | Cybersource assumed from integrator claims | 3.2.4 |
-| Himalayan, Nabil | `hbl` `nabil` | Appear to run their own gateways | 3.2.5, 3.2.6 |
+| Himalayan | `hbl` | 2C2P PACO; driver built to 2C2P's published documentation | 3.2.5 |
+| Nabil | `nabil` | Own ePayment page; driver from a third-party plugin | 3.2.6 |
 | Siddhartha | `sbl` | Appears to have moved to the NCHL gateway | 3.2.7 |
 | Everest | `ebl` | No e-commerce gateway found | 3.2.8 |
+| Machhapuchchhre | None | GetPay, by Citytech with NCHL | 3.2.7 |
+| The other nine, and Nepal SBI | None | No card checkout found: [list](docs/providers/cybersource-banks.md#other-banks) | 3.2.10 |
 | NMB | None | [Launched a card gateway with NCHL](https://www.sharesansar.com/index.php/newsdetail/nmb-bank-launches-secure-online-payment-gateway-to-boost-e-commerce-in-nepal-2025-12-01) | 3.2.7 |
 
 ---
@@ -267,7 +270,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [x] 2.4.1 **P0 Feature** — `EPay::qr()` that generates a QR and records the transaction. Calling `generateQr()` directly records nothing.
 - [x] 2.4.2 **P1 Feature** — Status endpoint an application page can poll without exposing payment details.
 - [x] 2.4.3 **P1 Feature** — Blade QR page with amount, countdown and automatic redirect.
-- [ ] 2.4.4 **P2 Feature** — Fonepay and NepalPay QR websocket status.
+- [ ] 2.4.4 **P2 Feature** — Fonepay and NepalPay QR websocket status. *Fonepay done. NepalPay needs NCHL's websocket page, which blocks automated readers.*
 
 #### 2.5 Retention
 
@@ -309,24 +312,24 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 - [ ] 3.2.2 **P1** — Certify NIC Asia, Global IME and Laxmi Sunrise.
 - [x] 3.2.3 **P1 Feature** — Cybersource transaction lookup, void and authorisation reversal. Built to the published format; trying it with a bank belongs to 3.2.2.
 - [ ] 3.2.4 **P1** — Confirm with NIMB that it issues Secure Acceptance keys.
-- [ ] 3.2.5 **P1 Feature** — Himalayan Bank driver, from its merchant kit.
-- [ ] 3.2.6 **P1 Feature** — Nabil Bank driver, from its merchant kit.
-- [ ] 3.2.7 **P1 Feature** — NCHL card gateway driver, covering NMB and, if confirmed, Siddhartha.
+- [ ] 3.2.5 **P1 Feature** — Himalayan Bank driver, from its merchant kit. *Built to 2C2P's published documentation; compare with the kit and try it with the bank.*
+- [ ] 3.2.6 **P1 Feature** — Nabil Bank driver, from its merchant kit. *Built from a third-party plugin; needs the kit.*
+- [ ] 3.2.7 **P1 Feature** — NCHL card gateway driver, covering NMB and, if confirmed, Siddhartha. *NCHL publishes no documentation; needs its kit.*
 - [x] 3.2.8 **P0 Improve** — Until confirmed, mark `hbl`, `nabil`, `sbl`, `ebl` and `nimb` as unverified. They currently show as ready because verification is recorded for Cybersource, not per bank.
-- [ ] 3.2.9 **P2 Feature** — Card payments in currencies other than NPR, where the bank allows it.
-- [ ] 3.2.10 **P2** — Survey the remaining commercial banks for e-commerce card gateways.
+- [x] 3.2.9 **P2 Feature** — Card payments in currencies other than NPR, where the bank allows it.
+- [x] 3.2.10 **P2** — Survey the remaining commercial banks for e-commerce card gateways. *December 2026, from public sources only: [results](docs/providers/cybersource-banks.md#other-banks).*
 
 #### 3.3 Confirm or remove unconfirmed drivers
 
 - [x] 3.3.1 **P0 Improve** — Refuse live mode for unconfirmed drivers unless the application explicitly opts in.
-- [ ] 3.3.2 **P1** — Hamro Pay (a community-documented API gives a starting point)
+- [ ] 3.3.2 **P1** — Hamro Pay. *Driver rewritten to the community-documented API; needs confirmation and the live checkout address.*
 - [ ] 3.3.3 **P1** — Namaste Pay
 - [ ] 3.3.4 **P1** — CellPay
 - [ ] 3.3.5 **P1** — CG Pay
 - [ ] 3.3.6 **P2** — QPay
 - [ ] 3.3.7 **P2** — MOCO and iPay
-- [ ] 3.3.8 **P1** — Prabhu Pay: not on the NRB list, and its known hosts do not resolve. Confirm it still operates, or remove it.
-- [ ] 3.3.9 **P1** — PayWell: not on the NRB list. Confirm or remove.
+- [x] 3.3.8 **P1** — Prabhu Pay: removed. NRB [refused to renew its licence](https://ictframe.com/?p=95970) in October 2025.
+- [x] 3.3.9 **P1** — PayWell: removed. Not on the NRB list, and its hosts do not resolve.
 - [ ] 3.3.10 **P1** — SCT: confirm it offers e-commerce checkout and obtain the kit.
 - [x] 3.3.11 **P0 Improve** — Remove the `npi` checkout driver. The public NPI product is for transfers and payouts.
 
@@ -335,7 +338,7 @@ Visa, Mastercard and UnionPay are also licensed operators. They are reached thro
 For each: ask whether it offers web checkout, request the kit, then build or record "no merchant checkout".
 
 - [ ] 3.4.1 **P1** — Moru
-- [ ] 3.4.2 **P1** — City Pay
+- [ ] 3.4.2 **P1** — City Pay (merged with Chhito Paisa in April 2026)
 - [ ] 3.4.3 **P1** — DigiPay
 - [ ] 3.4.4 **P2** — N-Cash
 - [ ] 3.4.5 **P2** — iCash
@@ -344,7 +347,7 @@ For each: ask whether it offers web checkout, request the kit, then build or rec
 - [ ] 3.4.8 **P2** — YOApp
 - [ ] 3.4.9 **P2** — Yatra Card
 - [ ] 3.4.10 **P1** — Gateway Payment Service
-- [ ] 3.4.11 **P2** — Compare coverage with the NRB list every six months.
+- [x] 3.4.11 **P2** — Compare coverage with the NRB list every six months. *Done December 2026 against the July 2026 list, the newest found. Next: June 2027.*
 
 **Phase 3 is done when** every licensed provider is certified, waiting on a named contact, or recorded as having no merchant checkout.
 
@@ -477,11 +480,11 @@ Token, redirect, confirm and recheck. Amounts in rupees. Payments may be reverse
 
 ### 6.4 Prabhu Pay
 
-Unconfirmed. See [prabhupay.md](docs/providers/prabhupay.md) and item 3.3.8.
+Removed; see item 3.3.8.
 
 ### 6.5 Smaller wallets
 
-MyPay has its own confirmed driver: [mypay.md](docs/providers/mypay.md). CellPay, Namaste Pay, CG Pay, QPay, MOCO, Hamro Pay, PayWell and iPay share `AbstractRedirectWalletDriver` with assumed endpoints and fields: [other-wallets.md](docs/providers/other-wallets.md). Replace the assumptions from each merchant kit; do not go live on them.
+MyPay has its own confirmed driver: [mypay.md](docs/providers/mypay.md). CellPay, Namaste Pay, CG Pay, QPay, MOCO and iPay share `AbstractRedirectWalletDriver` with assumed endpoints and fields: [other-wallets.md](docs/providers/other-wallets.md). Replace the assumptions from each merchant kit; do not go live on them. Hamro Pay follows a community package: [hamropay.md](docs/providers/hamropay.md).
 
 ### 6.6 connectIPS
 
@@ -498,6 +501,8 @@ NepalPay QR has signed webhooks and a transaction report: [nepalpayqr.md](docs/p
 ### 6.9 Cybersource Secure Acceptance
 
 Hosted checkout with HMAC-SHA256 over the named fields. The signed response can be trusted once its signature and amount are checked. REST credentials add lookup and refunds. See [cybersource-banks.md](docs/providers/cybersource-banks.md).
+
+Himalayan Bank and Nabil Bank use their own gateways: [himalayan-bank.md](docs/providers/himalayan-bank.md), [nabil-bank.md](docs/providers/nabil-bank.md).
 
 ### 6.10 SmartChoice Technologies (SCT)
 

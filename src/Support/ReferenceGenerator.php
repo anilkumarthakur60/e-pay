@@ -39,6 +39,7 @@ final class ReferenceGenerator
             'connectips' => [1, 20],
             'fonepay', 'nepalpayqr' => [1, 25],
             'mypay' => [6, 64],
+            'hbl' => [1, 40],
             default => [1, 64],
         };
         $length = strlen($reference);

@@ -121,15 +121,6 @@ return [
             'response_method' => env('IMEPAY_RESPONSE_METHOD', 'POST'),
         ],
 
-        'prabhupay' => [
-            'driver' => 'prabhupay',
-            'mode' => env('PRABHUPAY_MODE', env('EPAY_MODE', 'sandbox')),
-            'merchant_id' => env('PRABHUPAY_MERCHANT_ID'),
-            'password' => env('PRABHUPAY_PASSWORD'),
-            'return_url' => env('PRABHUPAY_RETURN_URL'),
-            'cancel_url' => env('PRABHUPAY_CANCEL_URL'),
-        ],
-
         'cellpay' => [
             'driver' => 'cellpay',
             'mode' => env('CELLPAY_MODE', env('EPAY_MODE', 'sandbox')),
@@ -180,20 +171,18 @@ return [
             'return_url' => env('MOCO_RETURN_URL'),
         ],
 
+        // Unconfirmed: from a community package, see docs/providers/hamropay.md.
         'hamropay' => [
             'driver' => 'hamropay',
             'mode' => env('HAMROPAY_MODE', env('EPAY_MODE', 'sandbox')),
             'merchant_id' => env('HAMROPAY_MERCHANT_ID'),
+            'client_id' => env('HAMROPAY_CLIENT_ID'),
+            'client_api_key' => env('HAMROPAY_CLIENT_API_KEY'),
             'secret_key' => env('HAMROPAY_SECRET_KEY'),
+            'webhook_secret' => env('HAMROPAY_WEBHOOK_SECRET'),
             'return_url' => env('HAMROPAY_RETURN_URL'),
-        ],
-
-        'paywell' => [
-            'driver' => 'paywell',
-            'mode' => env('PAYWELL_MODE', env('EPAY_MODE', 'sandbox')),
-            'merchant_id' => env('PAYWELL_MERCHANT_ID'),
-            'secret_key' => env('PAYWELL_SECRET_KEY'),
-            'return_url' => env('PAYWELL_RETURN_URL'),
+            // The live checkout address is not public; Hamro Pay gives it to merchants.
+            'endpoint_override' => array_filter(['gateway' => env('HAMROPAY_GATEWAY_URL')]),
         ],
 
         'ipay' => [
@@ -279,34 +268,6 @@ return [
             'rest_auth' => env('NICASIA_REST_AUTH', 'jwt'),   // http_signature (deprecated) | jwt
             'webhook_url' => env('NICASIA_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
         ],
-        'hbl' => [
-            'driver' => 'cybersource',
-            'acquirer' => 'Himalayan Bank',
-            'mode' => env('HBL_MODE', env('EPAY_MODE', 'sandbox')),
-            'access_key' => env('HBL_ACCESS_KEY'),
-            'profile_id' => env('HBL_PROFILE_ID'),
-            'secret_key' => env('HBL_SECRET_KEY'),
-            // Optional REST API credentials for server-side verification (Transaction Search)
-            'merchant_id' => env('HBL_MERCHANT_ID'),
-            'rest_key_id' => env('HBL_REST_KEY_ID'),
-            'rest_shared_secret' => env('HBL_REST_SHARED_SECRET'),
-            'rest_auth' => env('HBL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
-            'webhook_url' => env('HBL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
-        ],
-        'nabil' => [
-            'driver' => 'cybersource',
-            'acquirer' => 'Nabil Bank',
-            'mode' => env('NABIL_MODE', env('EPAY_MODE', 'sandbox')),
-            'access_key' => env('NABIL_ACCESS_KEY'),
-            'profile_id' => env('NABIL_PROFILE_ID'),
-            'secret_key' => env('NABIL_SECRET_KEY'),
-            // Optional REST API credentials for server-side verification (Transaction Search)
-            'merchant_id' => env('NABIL_MERCHANT_ID'),
-            'rest_key_id' => env('NABIL_REST_KEY_ID'),
-            'rest_shared_secret' => env('NABIL_REST_SHARED_SECRET'),
-            'rest_auth' => env('NABIL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
-            'webhook_url' => env('NABIL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
-        ],
         'gibl' => [
             'driver' => 'cybersource',
             'acquirer' => 'Global IME Bank',
@@ -378,6 +339,40 @@ return [
             'rest_shared_secret' => env('EBL_REST_SHARED_SECRET'),
             'rest_auth' => env('EBL_REST_AUTH', 'jwt'),   // http_signature (deprecated by Cybersource March 2027) | jwt
             'webhook_url' => env('EBL_WEBHOOK_URL'),                 // Merchant POST URL; defaults to /epay/webhook/{instance}, false to omit
+        ],
+
+        /*
+        |------------------------------------------------------------------
+        | Cards — banks with their own gateway
+        |------------------------------------------------------------------
+        */
+
+        // 2C2P PACO. Keys are PEM, or the single base64 line the bank issues. See docs/providers/himalayan-bank.md.
+        'hbl' => [
+            'driver' => 'hbl',
+            'acquirer' => 'Himalayan Bank',
+            'mode' => env('HBL_MODE', env('EPAY_MODE', 'sandbox')),
+            'office_id' => env('HBL_OFFICE_ID'),
+            'api_key' => env('HBL_API_KEY'),
+            'encryption_key_id' => env('HBL_ENCRYPTION_KEY_ID'),
+            'merchant_signing_key' => env('HBL_MERCHANT_SIGNING_KEY'),       // your private key
+            'merchant_decryption_key' => env('HBL_MERCHANT_DECRYPTION_KEY'), // your private key
+            'paco_encryption_key' => env('HBL_PACO_ENCRYPTION_KEY'),         // public key from the bank
+            'paco_signing_key' => env('HBL_PACO_SIGNING_KEY'),               // public key from the bank
+            'request_3ds' => env('HBL_REQUEST_3DS', true),
+            'refund_username' => env('HBL_REFUND_USERNAME'),                 // your user in the bank's portal; enables refunds
+            'return_url' => env('HBL_RETURN_URL'),
+            'webhook_url' => env('HBL_WEBHOOK_URL'),
+        ],
+
+        // Unconfirmed: from a third-party plugin, see docs/providers/nabil-bank.md.
+        'nabil' => [
+            'driver' => 'nabil',
+            'acquirer' => 'Nabil Bank',
+            'mode' => env('NABIL_MODE', env('EPAY_MODE', 'sandbox')),
+            'merchant_id' => env('NABIL_MERCHANT_ID'),
+            'password' => env('NABIL_PASSWORD'),
+            'return_url' => env('NABIL_RETURN_URL'),
         ],
 
         /*

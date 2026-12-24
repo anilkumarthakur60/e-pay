@@ -15,10 +15,10 @@ Providers marked "issued on request" publish no public test account. You get one
 | Fonepay | Yes, but community-published merchant kits | Fonepay sample code and public tutorials |
 | MyPay | Sandbox API key only | Official merchant docs |
 | Cybersource cards | Test card numbers | Official developer portal |
-| IME Pay, Prabhu Pay | Issued on request | — |
+| IME Pay | Issued on request | — |
 | connectIPS, NepalPay QR | Issued on request by NCHL | — |
 | NPS, SCT | Issued on request | — |
-| CellPay, Namaste Pay, CG Pay, QPay, MOCO, Hamro Pay, PayWell, iPay | Issued on request | — |
+| CellPay, Namaste Pay, CG Pay, QPay, MOCO, Hamro Pay, iPay | Issued on request | — |
 
 ---
 
@@ -181,11 +181,12 @@ These providers publish no test accounts. Contact them for a staging merchant an
 | Provider | How to get test credentials |
 |---|---|
 | IME Pay | IME Pay merchant team. Staging runs on port 7979 and needs your server IP allowlisted. |
-| Prabhu Pay | Prabhu Pay merchant onboarding team |
 | connectIPS | Enrol through your settlement bank. NCHL emails the merchant id, app id, app password and the UAT `CREDITOR.pfx`. |
 | NepalPay QR | NCHL merchant kit through your acquiring bank: `NPI.pfx`, user id, API credentials and hosts |
 | SCT | SCT or your acquiring bank. Phone +977-1-4546414, email info@sct.com.np |
+| Himalayan Bank | The bank's card team: office ID, API key and public keys for 2C2P's test system |
+| Nabil Bank | The bank's card team: merchant ID and password |
 | CG Pay | <https://cgpay.com.np/Home/SignUp>, support@cgpay.com.np |
 | QPay | <https://qpay.com.np/contact>, +977-9861493364 |
 | CellPay | Cellcom support |
-| Namaste Pay, MOCO, PayWell, iPay | No public contact found for merchant API access |
+| Namaste Pay, MOCO, iPay | No public contact found for merchant API access |

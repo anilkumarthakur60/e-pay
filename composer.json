@@ -1,6 +1,6 @@
 {
     "name": "anil/e-pay",
-    "description": "Unified Laravel payment gateway for Nepal: eSewa, Khalti, IME Pay, Prabhu Pay, connectIPS, Fonepay, NepalPay QR, Cybersource bank cards, SCT, NPS.",
+    "description": "Unified Laravel payment gateway for Nepal: eSewa, Khalti, IME Pay, connectIPS, Fonepay, NepalPay QR, Cybersource bank cards, SCT, NPS.",
     "license": "MIT",
     "type": "library",
     "keywords": ["laravel", "nepal", "payment", "esewa", "khalti", "connectips", "fonepay", "cybersource"],

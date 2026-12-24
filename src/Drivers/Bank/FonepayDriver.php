@@ -344,6 +344,7 @@ class FonepayDriver extends AbstractDriver implements SupportsQr
             providerReference: null,     // the trace id only exists after payment (qrStatus → fonepayTraceId)
             expiresAt: null,
             raw: $data,
+            webSocketUrl: is_string($data['thirdpartyQrWebSocketUrl'] ?? null) ? $data['thirdpartyQrWebSocketUrl'] : null,
         );
     }
 

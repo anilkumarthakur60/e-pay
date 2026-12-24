@@ -4,9 +4,9 @@
 
 - Requires Laravel 12 or later; Laravel 13 supported, Laravel 11 dropped.
 - Complete rewrite around a single `PaymentGateway` contract with a driver manager.
-- Wallets: eSewa (ePay v2), Khalti (KPG-2), IME Pay, Prabhu Pay, plus CellPay, Namaste Pay, CG Pay, QPay, MyPay, MOCO, Hamro Pay, PayWell, iPay via a shared redirect-wallet base.
+- Wallets: eSewa (ePay v2), Khalti (KPG-2), IME Pay, MyPay, Hamro Pay, plus CellPay, Namaste Pay, CG Pay, QPay, MOCO, iPay via a shared redirect-wallet base.
 - Bank: connectIPS, Fonepay, NepalPay QR.
-- Cards: Cybersource Secure Acceptance (NIC Asia, Himalayan, Nabil, Global IME, Siddhartha, NIMB, Laxmi Sunrise, Everest), SCT, Nepal Payment Solution.
+- Cards: Cybersource Secure Acceptance (NIC Asia, Global IME, Siddhartha, NIMB, Laxmi Sunrise, Everest), Himalayan Bank, Nabil Bank, SCT, Nepal Payment Solution.
 - `EPay::checkout()` / `EPay::confirm()` high-level API with persistence, forward-only state machine and once-per-transition events.
 - Package routes for callback, cancel, webhook and a fake checkout page for local work.
 - Recheck job with back-off, `epay:install`, `epay:check`, `epay:drivers`, `epay:recheck` commands.
@@ -59,3 +59,11 @@
 - Livewire and Inertia examples.
 - Documentation site built with VitePress, in `docs`.
 - Runnable example: an order with retry and refund.
+- Removed the `prabhupay` and `paywell` drivers. Nepal Rastra Bank refused to renew Prabhu Pay's licence in October 2025, and PayWell is not on its licence list.
+- Himalayan Bank has its own driver for 2C2P PACO, with a signed notification, voids and refunds. It replaces the Cybersource settings under `hbl` and is not confirmed with the bank yet.
+- Nabil Bank has its own driver, from a third-party plugin and unconfirmed. It replaces the Cybersource settings under `nabil`.
+- Hamro Pay rewritten to a community-documented contract, with new settings. Still unconfirmed.
+- The QR page reacts at once when Fonepay announces a payment on its websocket.
+- `EPay::refund()` and `EPay::recordManualRefund()` refuse an amount in another currency than the payment's. Before, Rs 5 could be sent to the bank as a refund of a USD payment.
+- `epay:refund --amount` uses the currency of the payment instead of always rupees.
+- The QR page and the amount limit messages show the payment's currency.

@@ -20,6 +20,8 @@ it('meets the gateway contract', function (string $driver, string $rule) {
             $key === 'pfx_path' => $certs.'/test.pfx',
             $key === 'pfx_password' => 'test1234',
             $key === 'nchl_public_cert' => $certs.'/test.cert.pem',
+            in_array($key, ['merchant_signing_key', 'merchant_decryption_key'], true) => (string) file_get_contents($certs.'/test.key.pem'),
+            in_array($key, ['paco_encryption_key', 'paco_signing_key'], true) => (string) file_get_contents($certs.'/test.pub.pem'),
             $value !== null => $value,
             str_ends_with($key, '_url') => 'https://shop.test/return',
             default => '1234',

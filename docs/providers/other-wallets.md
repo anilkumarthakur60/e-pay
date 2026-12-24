@@ -1,19 +1,19 @@
-# CellPay, Namaste Pay, CG Pay, QPay, MOCO, Hamro Pay, PayWell, iPay
+# CellPay, Namaste Pay, CG Pay, QPay, MOCO, iPay
 
 Spec: `requirement.md §6.5` · Base class: `Anil\EPay\Drivers\Wallet\AbstractRedirectWalletDriver`
 
-These eight wallets are implemented as thin subclasses of `AbstractRedirectWalletDriver`, which models one generic
+These six wallets are implemented as thin subclasses of `AbstractRedirectWalletDriver`, which models one generic
 shape — signed `POST initiate` → redirect URL, `GET return` with the reference, signed `POST status`.
-MyPay used to be in this group; it now has its own driver built from the official docs, see [mypay.md](mypay.md).
+[MyPay](mypay.md) and [Hamro Pay](hamropay.md) have their own drivers.
 
-> ⚠ **None of these eight providers publishes developer documentation, and none of the guessed sandbox hosts
+> ⚠ **None of these six providers publishes developer documentation, and none of the guessed sandbox hosts
 > resolve** (research 2026-10, see the per-provider notes below). Endpoint URLs, field names, canonical strings and
 > status vocabularies in the drivers are best-known guesses marked `// ⚠ confirm with provider docs`. Each driver
 > compiles, loads, and passes the shared contract tests against `Http::fake()`, but must be reconciled against the
 > merchant kit you receive before going live. Every endpoint can be overridden per instance with
 > `'endpoint_override' => ['initiate' => '…', 'status' => '…']`.
 
-## Credentials (all eight)
+## Credentials (all six)
 
 | Config key | Env | Notes |
 |---|---|---|
@@ -36,32 +36,12 @@ of them. Contacts found during research are listed per provider below.
 | `cgpay` | `CgPayDriver` | `https://sandbox.cgpay.com.np/api/merchant/v1/initiate` | SHA512 base64 over `merchant_id=…,reference=…,amount=…` | yes |
 | `qpay` | `QPayDriver` | `https://uat.qpay.com.np/api/v1/payment/request` | SHA256 hex; header `X-API-KEY: merchant_id` | yes |
 | `moco` | `MocoDriver` | `https://sandbox.moco.com.np/api/v1/merchant/initiate` | SHA256 hex over `merchantId\|txnRef\|amount` | no |
-| `hamropay` | `HamroPayDriver` | `https://sandbox.hamropay.com/api/v1/payment/initiate` | SHA256 hex; responses wrapped in `data`, envelope `success: bool` | no |
-| `paywell` | `PayWellDriver` | `https://sandbox.paywell.com.np/api/v1/merchant/initiate` | SHA256 base64 over `merchant_id\|reference\|amount\|return_url` | yes |
 | `ipay` | `IPayDriver` | `https://sandbox.ipay.com.np/api/v1/payment/initiate` | SHA256 hex; header `Authorization: Bearer secret_key` | yes |
 
 ## Research notes per provider (2026-10)
 
 What was found when looking for official documentation. Nothing here changed driver logic; it tells you where to
 start when you receive a merchant kit.
-
-### Hamro Pay — ⚠ unofficial API lead
-
-No official documentation; `sandbox.hamropay.com` does not resolve. A **community (unofficial) integration**
-describes an API that differs from the generic redirect shape the driver implements:
-
-| | Value (unofficial) |
-|---|---|
-| Client API (UAT) | `https://uat-payclient.hamropatro.com/v1/checkout/sessionId` (create session), `https://uat-payclient.hamropatro.com/v1/checkout/transaction` (look up) |
-| Gateway page (UAT) | `https://uat-checkout-pay.hamropatro.com/api/checkout` |
-| Headers | `Client-Id`, `Client-API-Key`, `Signature` = `base64(HMAC-SHA512(comma-joined request values, client secret))` |
-| Statuses | `COMPLETED`, `FAILED`, `NOT_INITIATED`, `PENDING` |
-| Limits | Rs 10 – 50,000 per transaction |
-| Webhook | POST to the merchant carrying the same `Signature` header |
-
-If Hamro Pay confirms this contract, the driver needs a session-id step before redirect, a `Client-Id` /
-`Client-API-Key` / `Signature` header set, an HMAC-SHA512 base64 signer over comma-joined values, and `SupportsWebhook`
-— i.e. a standalone driver rather than an `AbstractRedirectWalletDriver` subclass.
 
 ### CellPay (Cellcom)
 
@@ -85,10 +65,6 @@ not resolve.
 ### MOCO
 
 `moco.com.np` answers HTTP 403 and publishes no documentation; `sandbox.moco.com.np` does not resolve.
-
-### PayWell
-
-`paywell.com.np` does not resolve at all (nor does `sandbox.paywell.com.np`); no documentation or contact found.
 
 ### iPay (Muncha)
 
@@ -119,7 +95,7 @@ protected function isOk(array $data, int $http): bool  // envelope success check
 If the real contract does not fit this shape (extra token step, non-HMAC auth, webhooks), write a standalone driver
 extending `AbstractDriver` instead — `MyPayDriver` and `ImePayDriver` are the reference examples.
 
-## Behaviour common to all eight
+## Behaviour common to all six
 
 - `initiate()` fails with `GatewayException` when the envelope reports an error or no redirect URL is present.
 - `handleCallback()` verifies the return-URL signature when the provider signs it and the `signature` field is present

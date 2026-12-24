@@ -8,7 +8,7 @@ final class Redactor
     private const CONTAINS = [
         // credentials
         'secret', 'password', 'passwd', 'signature', 'authorization', 'cookie', 'checksum',
-        'accesstoken', 'authtoken', 'apikey', 'accesskey', 'privatekey',
+        'accesstoken', 'authtoken', 'apikey', 'accesskey', 'privatekey', 'signingkey', 'decryptionkey',
         // customer details
         'email', 'phone', 'mobile', 'msisdn', 'contactno', 'contactnumber', 'walletid', 'esewaid', 'khaltiid',
     ];

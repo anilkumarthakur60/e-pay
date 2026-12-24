@@ -43,10 +43,10 @@ it('lets each instance set its own label, channel, logo and verification', funct
 
 it('names the bank on card instances', function () {
     $this->configureDriver('nicasia', BANK_CARD);
-    $this->configureDriver('hbl', BANK_CARD);
+    $this->configureDriver('sbl', BANK_CARD);
 
     expect(EPay::driver('nicasia')->metadata()['label'])->toBe('Card (NIC Asia Bank)')
-        ->and(EPay::driver('hbl')->metadata()['label'])->toBe('Card (Himalayan Bank)');
+        ->and(EPay::driver('sbl')->metadata()['label'])->toBe('Card (Siddhartha Bank)');
 });
 
 it('decides live use from the instance, whatever it is called', function () {

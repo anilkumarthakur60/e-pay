@@ -11,4 +11,7 @@
 | NepalPay QR | `nepalpayqr` | Verified contract; report auth open | Not confirmed | Signed webhook | October 2026 |
 | Nepal Payment Solution | `nps` | Sandbox verified | Not confirmed | Callback/status | October 2026 |
 | Cybersource | `nicasia`, `gibl`, `laxmi` | Verified provider contract; bank onboarding required | REST refund and void | Merchant POST | October 2026 |
+| Himalayan Bank | `hbl` | Published 2C2P contract; not tried with the bank | Refund and void, not tried | Signed notification | December 2026 |
+| Nabil Bank | `nabil` | Community contract, unconfirmed | No | Callback only | December 2026 |
+| Hamro Pay | `hamropay` | Community contract, unconfirmed | No | Signed webhook | December 2026 |
 | Other configured providers | Various | Unverified until merchant kit is reconciled | Driver-dependent | Driver-dependent | October 2026 |
